@@ -1,5 +1,5 @@
 import {isTypedObject} from '@portabletext/schema'
-import {isPortableTextBlock} from '@portabletext/toolkit'
+import {isPortableTextBlock, toPlainText} from '@portabletext/toolkit'
 import type {PortableTextBlock, TypedObject} from '@portabletext/types'
 import {defaultSchema} from '../../default-schema'
 import {
@@ -8,6 +8,11 @@ import {
   escapeTableCell,
 } from '../../escape'
 import {markListItemFirstBlock} from '../list-item-first-block'
+import {
+  isInsideContainer,
+  markContainerContent,
+  markInsideContainer,
+} from '../quote-context'
 import {consumeCellParagraph, markCellParagraph} from '../tag-hard-break'
 import type {PortableTextTypeRenderer} from '../types'
 import {validateLink} from '../validate-link'
@@ -366,15 +371,26 @@ export const DefaultCalloutRenderer: PortableTextTypeRenderer<{
   if (!isCalloutShaped(options.value)) {
     return DefaultUnknownTypeRenderer(options)
   }
+  // GFM reads `[!NOTE]` as an alert marker only on the first line of a
+  // top-level block quote. Inside another quote or a list item the marker
+  // is literal text and the callout would read back as a quote holding
+  // it, so the object carrier takes over below the top level.
+  if (isInsideContainer(options)) {
+    return DefaultUnknownTypeRenderer(options)
+  }
   const {renderNode} = options
   const renderedContent = options.value.content
     .map((block, index) =>
-      renderNode({
-        node: isPortableTextBlock(block) ? {...block, style: 'normal'} : block,
-        index,
-        isInline: false,
-        renderNode,
-      }),
+      renderNode(
+        markInsideContainer(
+          markContainerContent({
+            node: toContainerContent(block),
+            index,
+            isInline: false,
+            renderNode,
+          }),
+        ),
+      ),
     )
     .filter((rendered) => rendered !== '')
     .join('\n\n')
@@ -399,6 +415,72 @@ function isCalloutShaped(
 }
 
 /**
+ * The content block a container renders, with the styles it cannot write
+ * reset to `normal`: `blockquote` would quote the text twice, and a
+ * heading marker after a list marker reads back as that item's text.
+ * Whether the remaining styles survive depends on what the renderers
+ * write, which only writing them answers, so a block that keeps its style
+ * here is handed to `renderNode` marked as container content and
+ * `renderContainerContent` decides from the output.
+ */
+function toContainerContent<T extends TypedObject>(block: T): T {
+  if (!isPortableTextBlock(block)) {
+    return block
+  }
+  return !block.style ||
+    block.style === 'blockquote' ||
+    block.listItem !== undefined ||
+    isEmptyContent(block) ||
+    liftsOutOfTheBlock(block)
+    ? {...block, style: 'normal'}
+    : block
+}
+
+/**
+ * Whether the block writes nothing but whitespace, so the heading marker
+ * would be left standing on a line of its own. `toPlainText` reads span
+ * text only, so a child that is not a span counts as content on its own:
+ * an inline object renders to an image or a `json:object` code span, both
+ * of which the heading marker has something to mark.
+ */
+function isEmptyContent(block: PortableTextBlock): boolean {
+  const children = block.children ?? []
+  return (
+    children.every((child) => isSpan(child)) && toPlainText(block).trim() === ''
+  )
+}
+
+/**
+ * Whether the reader lifts the block's content out of the block, losing
+ * the style. `markdownToPortableText` turns a heading holding one image
+ * and nothing else into a bare `image` block object, matching how a
+ * paragraph in that shape is read, so `## ![a](a.png)` never comes back as
+ * a heading. Writing the marker would be a loss, so the plain paragraph
+ * stays. A second child, a span or another object, keeps the block.
+ *
+ * Only an `image` lifts. The shape is what `DefaultImageRenderer` reads,
+ * but the reader lifts what it read as an image, and it reads one from
+ * the `![...](...)` that renderer writes for the `image` type alone. A
+ * `{_type: 'widget', src}` goes out as a `json:object` code span the
+ * reader hands back inside the block, so it keeps its heading.
+ */
+function liftsOutOfTheBlock(block: PortableTextBlock): boolean {
+  const children = block.children ?? []
+  const [child] = children
+  return (
+    children.length === 1 &&
+    child !== undefined &&
+    child._type === 'image' &&
+    isImageShaped(child) &&
+    validateLink(child.src)
+  )
+}
+
+function isSpan(child: TypedObject): child is TypedObject & {text: string} {
+  return child._type === 'span'
+}
+
+/**
  * Renders a structural blockquote block-object (the `types.blockquote` shape
  * produced by `markdownToPortableText` when a `types.blockquote` matcher is
  * provided) back to Markdown. Each content block is rendered via the
@@ -416,12 +498,16 @@ export const DefaultBlockquoteObjectRenderer: PortableTextTypeRenderer<{
 }> = ({value, renderNode}) => {
   const renderedContent = value.content
     .map((block, index) =>
-      renderNode({
-        node: isPortableTextBlock(block) ? {...block, style: 'normal'} : block,
-        index,
-        isInline: false,
-        renderNode,
-      }),
+      renderNode(
+        markInsideContainer(
+          markContainerContent({
+            node: toContainerContent(block),
+            index,
+            isInline: false,
+            renderNode,
+          }),
+        ),
+      ),
     )
     .filter((rendered) => rendered !== '')
     .join('\n\n')
@@ -469,12 +555,14 @@ export const DefaultListRenderer: PortableTextTypeRenderer<{
       if (!markerLineSettled && isTextBlock) {
         markListItemFirstBlock(block)
       }
-      const text = renderNode({
-        node: block as TypedObject,
-        index: blockIndex,
-        isInline: false,
-        renderNode,
-      })
+      const text = renderNode(
+        markInsideContainer({
+          node: block as TypedObject,
+          index: blockIndex,
+          isInline: false,
+          renderNode,
+        }),
+      )
       if (text !== '') {
         markerLineSettled = true
       }
