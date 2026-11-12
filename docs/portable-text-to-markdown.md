@@ -259,6 +259,8 @@ The gate reads type names, never field values: declaring a type doesn't validate
 
 An undeclared type falls back to `unknownType`, whose default output is the same `json:object` fence or tagged code span described above, so it round-trips at block and inline positions. Renderers you register in `types` bypass the gate entirely, whether or not the schema declares them.
 
+A `callout` is the one default renderer whose output depends on where the node sits. GFM reads `[!NOTE]` as an alert marker only on the first line of a block quote nothing else encloses, so a callout inside another callout, a `types.blockquote` object or a list item is written as the `json:object` fence instead of `> [!TYPE]`. The fence reads back as the same callout, while a nested `> [!TYPE]` would read back as a quote holding the literal text `[!TYPE]`.
+
 In a table cell, a plain paragraph and an image are written as Markdown. A plain paragraph has the `normal` style and is not a list item. Other blocks in a cell are written as the one-line `json:object` tagged code span holding the whole block, including nested content and keys. Blocks in a cell are separated by `<br><br>`. A cell with one plain paragraph, only an image or only an unknown object is written exactly as before. Any other block in a cell is written as JSON, and custom renderers in `types`, `block`, `listItem` and `unknownType` are not called for it. An image in a cell still uses `types.image`.
 
 Without a `schema`, every default renderer stays active.
