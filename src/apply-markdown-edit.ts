@@ -66,9 +66,10 @@ export type ApplyMarkdownEditOptions = {
    * Reports how stored `_key`s were reconciled onto the converted
    * value. Reconciliation here is key restoration against the exact
    * snapshot that produced the markdown, never a merge of concurrent
-   * edits: those are the caller's job (see the README's Concurrent
-   * edits section). Called at most once, and exactly once whenever the
-   * option is set and `applyMarkdownEdit` returns (a conversion that
+   * edits: those are the caller's job (see the Concurrent edits
+   * section of docs/apply-markdown-edit.md). Called at most once, and
+   * exactly once whenever the option is set and `applyMarkdownEdit`
+   * returns (a conversion that
    * throws never reports), synchronously, immediately before the
    * return, including when key matching is skipped outright: that is
    * when a caller needs the report most. A node absent from a performed report's
