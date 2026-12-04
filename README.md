@@ -119,6 +119,7 @@ See [Round-trip behavior](https://github.com/portabletext/markdown/blob/main/doc
 - [`portableTextToMarkdown`](https://github.com/portabletext/markdown/blob/main/docs/portable-text-to-markdown.md): converts Portable Text to a Markdown string. Covers the default renderers, custom renderers, schema gating, and reporting what has no Markdown form.
 - [`applyMarkdownEdit`](https://github.com/portabletext/markdown/blob/main/docs/apply-markdown-edit.md): converts edited Markdown back to Portable Text while keeping the stored `_key`s an editor would have kept. Covers which keys survive, what gets restored, and the reconciliation report.
 - [Round-trip behavior](https://github.com/portabletext/markdown/blob/main/docs/round-trip.md): what survives a Markdown → Portable Text → Markdown round trip, what gets normalized, and the named exceptions.
+- [Agent skill](https://github.com/portabletext/markdown/blob/main/skills/portable-text-markdown/SKILL.md): for coding agents building with this package. Names the function to use for each intent and the rules agents get wrong. Install it with `npx skills add portabletext/markdown`.
 
 ## License
 
