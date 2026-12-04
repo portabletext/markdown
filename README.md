@@ -70,26 +70,33 @@ const edited = applyMarkdownEdit(stored, editedMarkdown)
 
 ## Supported features
 
-| Feature          | Markdown → Portable Text | Portable Text → Markdown |
-| ---------------- | ------------------------ | ------------------------ |
-| Headings (h1–h6) | ✅                       | ✅                       |
-| Paragraphs       | ✅                       | ✅                       |
-| Bold             | ✅                       | ✅                       |
-| Italic           | ✅                       | ✅                       |
-| Inline code      | ✅                       | ✅                       |
-| Strikethrough    | ✅                       | ✅                       |
-| Links            | ✅                       | ✅                       |
-| Blockquotes      | ✅                       | ✅                       |
-| Ordered lists    | ✅                       | ✅                       |
-| Unordered lists  | ✅                       | ✅                       |
-| Task lists       | ✅                       | ✅                       |
-| Nested lists     | ✅                       | ✅                       |
-| Code blocks      | ✅                       | ✅                       |
-| Horizontal rules | ✅                       | ✅                       |
-| Images           | ✅                       | ✅                       |
-| Tables           | ✅                       | ✅                       |
-| HTML blocks      | ✅                       | ✅                       |
-| Callouts         | ✅                       | ✅                       |
+| Feature                               | Markdown → Portable Text                            | Portable Text → Markdown |
+| ------------------------------------- | --------------------------------------------------- | ------------------------ |
+| Headings (h1–h6)                      | ✅                                                  | ✅                       |
+| Paragraphs                            | ✅                                                  | ✅                       |
+| Bold                                  | ✅                                                  | ✅                       |
+| Italic                                | ✅                                                  | ✅                       |
+| Inline code                           | ✅                                                  | ✅                       |
+| Strikethrough                         | ✅                                                  | ✅                       |
+| Links                                 | ✅                                                  | ✅                       |
+| Blockquotes                           | ✅                                                  | ✅                       |
+| Ordered lists                         | ✅                                                  | ✅                       |
+| Unordered lists                       | ✅                                                  | ✅                       |
+| Task lists                            | ✅                                                  | ✅                       |
+| Nested lists                          | ✅                                                  | ✅                       |
+| Code blocks                           | ✅                                                  | ✅                       |
+| Horizontal rules                      | ✅                                                  | ✅                       |
+| Images                                | ✅                                                  | ✅                       |
+| Tables                                | ✅                                                  | ✅                       |
+| HTML blocks                           | ✅                                                  | ✅                       |
+| Callouts                              | ✅                                                  | ✅                       |
+| Underline (`<u>`)                     | ✅                                                  | ✅                       |
+| Hard breaks                           | ✅                                                  | ✅                       |
+| Inline images                         | ✅                                                  | ✅                       |
+| Custom objects (`json:object` fences) | ✅                                                  | ✅                       |
+| Inline HTML                           | Skipped, or kept as text with `html.inline: 'text'` | ❌                       |
+| Footnotes                             | ❌                                                  | ❌                       |
+| Front matter                          | ❌                                                  | ❌                       |
 
 ## Round-trip behavior
 
