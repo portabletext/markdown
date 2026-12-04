@@ -61,11 +61,28 @@ const markdown = portableTextToMarkdown([
 ```ts nocheck
 import {applyMarkdownEdit, portableTextToMarkdown} from '@portabletext/markdown'
 
+// `stored` has three paragraphs, "Foo", "Bar" and "Baz", keyed 'k0', 'k1' and 'k2'
 const markdown = portableTextToMarkdown(stored)
-const editedMarkdown = markdown.replace('tomorow', 'tomorrow')
+// Foo
+//
+// Bar
+//
+// Baz
+
+// Bold "Bar" and add a list
+const editedMarkdown = `Foo
+
+**Bar**
+
+- Qux
+- Quux
+
+Baz`
+
 const edited = applyMarkdownEdit(stored, editedMarkdown)
-// same content as parsing editedMarkdown, with the stored `_key`s
-// kept the way the same edit in an editor would have kept them
+edited.map((block) => block._key)
+// ['k0', 'k1', <new>, <new>, 'k2']
+// markdownToPortableText(editedMarkdown) would give all five blocks new keys
 ```
 
 ## Supported features
