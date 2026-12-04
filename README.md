@@ -99,13 +99,14 @@ See [Round-trip behavior](https://github.com/portabletext/markdown/blob/main/doc
 
 ## Documentation
 
-<!-- The schema table, matcher table, and supported-features table have
-     condensed twins on the docs site
+<!-- The schema and matcher tables in docs/markdown-to-portable-text.md
+     and the supported-features table above have condensed twins on the
+     docs site
      (apps/docs/src/content/docs/conversion/markdown-to-portable-text.mdx).
      Keep them in sync: a claim corrected in one place is stale in the
-     other. The Round-trip behavior section above is a summary of
+     other. docs/round-trip.md, and the summary of it above, follow
      apps/docs/src/content/docs/conversion/markdown-round-tripping.mdx,
-     which is canonical; keep the two in sync the same way. -->
+     which is canonical; keep them in sync the same way. -->
 
 - [`markdownToPortableText`](https://github.com/portabletext/markdown/blob/main/docs/markdown-to-portable-text.md): converts a Markdown string to Portable Text. Covers schema configuration, matchers that map Markdown constructs onto your schema's types, and reporting what the schema can't represent.
 - [`portableTextToMarkdown`](https://github.com/portabletext/markdown/blob/main/docs/portable-text-to-markdown.md): converts Portable Text to a Markdown string. Covers the default renderers, custom renderers, schema gating, and reporting what has no Markdown form.

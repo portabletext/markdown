@@ -328,7 +328,8 @@ markdownToPortableText(markdown, {
 
   // Configure how inline HTML is handled (default: 'skip')
   html: {
-    inline: 'skip' | 'text', // 'skip' ignores inline HTML, 'text' converts it to plain text
+    // 'skip' ignores inline HTML, 'text' converts it to plain text
+    inline: 'skip',
   },
 })
 ```

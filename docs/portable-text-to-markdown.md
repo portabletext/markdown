@@ -273,9 +273,8 @@ import {portableTextToMarkdown} from '@portabletext/markdown'
 portableTextToMarkdown(blocks, {
   // Render as HTML break instead of Markdown hard break
   hardBreak: () => '<br />\n',
-
-  // Or render as plain newline (no trailing spaces)
-  hardBreak: () => '\n',
+  // Or render as plain newline (no trailing spaces):
+  // hardBreak: () => '\n',
 })
 ```
 
