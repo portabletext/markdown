@@ -10,7 +10,7 @@ import {
 } from '@portabletext/schema'
 import {isPortableTextBlock} from '@portabletext/toolkit'
 import markdownit from 'markdown-it'
-import type {Token} from 'markdown-it'
+import type {Env, Token} from 'markdown-it'
 import {
   blockquoteStyleDefinition,
   defaultCalloutObjectDefinition,
@@ -514,6 +514,20 @@ function pairUnderlineTags(
 // own `MAX_LISTED_PER_GROUP`.
 const MAX_LISTED_PER_GROUP = 5
 
+// A GFM task marker opening a list item, with the whitespace GitHub needs
+// after it to read the marker as a checkbox. The separator is any Unicode
+// space, a tab or a form feed, not just a space: `- [x]<NBSP>foo` is a
+// checked task on GitHub. A newline is not one, so `- [x]\n  foo` is a
+// bullet holding the literal text `[x] foo`.
+//
+// The lookahead rejects a space or a tab run that reaches the end of its
+// line, which GitHub strips before rendering: `- [x] `, `- [x]\t` and
+// `- [x]\t\n  foo` are bullets holding `[x]`. A separator GitHub does not
+// strip is a checkbox even at the end of the line, so `- [x]<NBSP>` is a
+// checked task.
+const TASK_MARKER_WITH_SEPARATOR =
+  /^\[([ xX])\](?![ \t]*(?:\n|$))([\t\f\p{Z}])/u
+
 function capList(values: ReadonlyArray<string>): string {
   if (values.length <= MAX_LISTED_PER_GROUP) {
     return values.join(', ')
@@ -877,14 +891,17 @@ function convertMarkdown(
     return matchAtStart(text)
   }
 
-  const tokens = md.parse(markdown, {})
+  // Kept so the task pre-pass can see the document's link reference
+  // definitions.
+  const parseEnv: Env = {}
+  const tokens = md.parse(markdown, parseEnv)
 
   for (const key of collectCarriedObjectKeys(tokens)) {
     carriedObjectKeys.add(key)
   }
 
   // Pre-pass: detect GFM task-list checkbox prefixes (`[ ]`, `[x]`, `[X]`)
-  // on the first inline content of each list item. Strip the prefix from the
+  // at the start of each list item's opening paragraph. Strip the prefix from the
   // inline content and remember which list items are tasks (and their checked
   // state) so the main walk can apply `listItem: 'task'` and `checked` when
   // processing the corresponding `list_item_open` token.
@@ -897,26 +914,10 @@ function convertMarkdown(
     if (token?.type !== 'list_item_open') {
       continue
     }
-    // Find the first inline token within this list item.
-    let inlineIndex = -1
-    for (let j = i + 1; j < tokens.length; j++) {
-      const candidate = tokens[j]
-      if (!candidate) {
-        continue
-      }
-      if (candidate.type === 'list_item_close') {
-        break
-      }
-      if (candidate.type === 'heading_open') {
-        // GFM only reads a checkbox as one at the start of the item's own
-        // paragraph, so `- # [x] foo` is a heading whose text is `[x] foo`.
-        break
-      }
-      if (candidate.type === 'inline') {
-        inlineIndex = j
-        break
-      }
-    }
+    // A checkbox only counts at the start of the paragraph that directly
+    // opens the item. A heading, a quote, a table, a nested item or a later
+    // block keeps a leading `[x]` as text.
+    const inlineIndex = findOpeningInlineIndex(tokens, i + 1)
     if (inlineIndex === -1) {
       continue
     }
@@ -924,19 +925,42 @@ function convertMarkdown(
     if (!inlineToken) {
       continue
     }
-    const match = inlineToken.content.match(/^\[([ xX])\] /)
-    if (!match) {
+    // GitHub takes the marker as a checkbox when whitespace follows it in
+    // the item's rendered text, and keeps that whitespace in the text. A
+    // space or a tab reaching the end of the line is stripped before
+    // rendering, so it is not such whitespace, while the line break a
+    // tight item renders between the marker and the block after it is.
+    const match =
+      inlineToken.content.match(TASK_MARKER_WITH_SEPARATOR) ??
+      (openingParagraphPrecedesBlock(tokens, inlineIndex)
+        ? inlineToken.content.match(/^\[([ xX])\]$/)
+        : null)
+    const label = match?.[1]
+    if (match === null || label === undefined) {
       continue
     }
-    const checked = match[1] !== ' '
+    // The marker goes, and so does a separating space or tab: the writer
+    // puts one back, so `- [x] foo` round-trips. Any other separator stays,
+    // since nothing would restore it.
+    const separator = match[2]
+    const prefixLength =
+      separator === undefined || separator === ' ' || separator === '\t'
+        ? match[0].length
+        : match[0].length - separator.length
+    // A link reference whose label is the marker's text turns the marker
+    // into a link on GitHub, so the item is a bullet holding that link.
+    if (parseEnv.references?.[md.utils.normalizeReference(label)]) {
+      continue
+    }
+    const checked = label !== ' '
     taskCheckedByListItemIndex.set(i, checked)
     // Strip the prefix from the content and the first child text token so the
     // resulting span doesn't include the checkbox marker.
-    inlineToken.content = inlineToken.content.slice(match[0].length)
+    inlineToken.content = inlineToken.content.slice(prefixLength)
     taskItemTextByListItemIndex.set(i, inlineToken.content)
     const firstChild = inlineToken.children?.[0]
     if (firstChild && typeof firstChild.content === 'string') {
-      firstChild.content = firstChild.content.slice(match[0].length)
+      firstChild.content = firstChild.content.slice(prefixLength)
     }
     // An empty task is written `- [ ] <!-- -->`: GFM needs content after the
     // checkbox for the item to be a task at all, and an empty comment is the
@@ -3366,4 +3390,40 @@ function parseJsonObjectFence(
   }
 
   return objectValue as Record<string, unknown> & {_type: string}
+}
+
+/**
+ * Whether the item's opening paragraph is a tight item's paragraph followed
+ * by another block. That is where GitHub renders a line break right after a
+ * bare marker: a loose item wraps the paragraph in `<p>` instead, and an
+ * item with no further block ends right after the marker.
+ */
+function openingParagraphPrecedesBlock(
+  tokens: Array<{type: string; hidden?: boolean}>,
+  inlineIndex: number,
+): boolean {
+  const open = tokens[inlineIndex - 1]
+  return (
+    open?.type === 'paragraph_open' &&
+    open.hidden === true &&
+    tokens[inlineIndex + 1]?.type === 'paragraph_close' &&
+    tokens[inlineIndex + 2]?.type !== 'list_item_close'
+  )
+}
+
+/**
+ * Index of the inline token that opens a list item: the inline content of
+ * the paragraph that directly opens it. -1 when the item opens with
+ * anything else, a heading or a quote included: GitHub reads a checkbox
+ * only off an item's own opening paragraph, so `- # [x] foo` and
+ * `- > [x] foo` keep the marker as text.
+ */
+function findOpeningInlineIndex(
+  tokens: Array<{type: string}>,
+  start: number,
+): number {
+  if (tokens[start]?.type !== 'paragraph_open') {
+    return -1
+  }
+  return tokens[start + 1]?.type === 'inline' ? start + 1 : -1
 }
