@@ -4908,6 +4908,18 @@ describe(portableTextToMarkdown.name, () => {
         expect(portableTextToMarkdown(portableText)).toBe(markdown)
       })
 
+      test('quoted unchecked task round-trip', () => {
+        const markdown = '- > [ ] foo'
+        const portableText = markdownToPortableText(markdown)
+        expect(portableTextToMarkdown(portableText)).toBe(markdown)
+      })
+
+      test('quoted checked task round-trip', () => {
+        const markdown = '- > [x] foo'
+        const portableText = markdownToPortableText(markdown)
+        expect(portableTextToMarkdown(portableText)).toBe(markdown)
+      })
+
       test('a bullet item whose own content starts with a checkbox-shaped run after leading whitespace round-trips instead of losing it to a GFM task marker', () => {
         // The parser's own checkbox pre-pass reads a list item's inline
         // content *after* CommonMark's leading-whitespace trim, same as

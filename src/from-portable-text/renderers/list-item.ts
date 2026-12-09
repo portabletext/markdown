@@ -23,6 +23,11 @@ export const DefaultListItemRenderer: PortableTextListItemRenderer = ({
         ? value.checked
         : false
     const marker = checked ? '[x]' : '[ ]'
+    // A checkbox only reads back as one where the item's text starts, so a
+    // quoted task item writes it after the quote marker: `- > [x] foo`.
+    if (value.style === 'blockquote' && children?.startsWith('> ')) {
+      return `${indent}- > ${marker} ${children.slice(2)}`
+    }
     return `${indent}- ${marker} ${children}`
   }
 
