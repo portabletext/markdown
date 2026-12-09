@@ -681,6 +681,40 @@ describe(markdownToPortableText.name, () => {
           ])
         })
       })
+
+      describe('inside a list item', () => {
+        test('the quote is the list item', () => {
+          const keyGenerator = createTestKeyGenerator()
+          expect(markdownToPortableText('- > Quoted', {keyGenerator})).toEqual([
+            {
+              _type: 'block',
+              _key: 'k0',
+              children: [
+                {_type: 'span', _key: 'k1', text: 'Quoted', marks: []},
+              ],
+              markDefs: [],
+              style: 'blockquote',
+              listItem: 'bullet',
+              level: 1,
+            },
+          ])
+        })
+
+        test('round-trips through portableTextToMarkdown as a fixpoint', () => {
+          const markdown = portableTextToMarkdown(
+            markdownToPortableText('> - item', {
+              keyGenerator: createTestKeyGenerator(),
+            }),
+          )
+
+          expect(markdown).toBe('- > item')
+
+          const blocksAgain = markdownToPortableText(markdown, {
+            keyGenerator: createTestKeyGenerator(),
+          })
+          expect(portableTextToMarkdown(blocksAgain)).toBe(markdown)
+        })
+      })
     })
 
     describe('h1', () => {
