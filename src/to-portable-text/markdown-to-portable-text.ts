@@ -1430,8 +1430,22 @@ function convertMarkdown(
 
       // Blockquote
       case 'blockquote_open': {
+        // A flat list item opens its text block before its content is known.
+        // When the item starts with a quote, that block is still empty and the
+        // quote's paragraph fills it, so it's kept and takes the quote's style
+        // instead of being flushed as an empty list item before the quote.
+        const listItemBlock = currentBlock as PortableTextTextBlock | null
+        const quoteStartsListItem =
+          !consolidatedOptions.types.blockquote &&
+          inListItem &&
+          !listContainerStack.at(-1) &&
+          listItemBlock !== null &&
+          listItemBlock.children.length === 0
+
         // Flush any current block before entering blockquote
-        flushBlock()
+        if (!quoteStartsListItem) {
+          flushBlock()
+        }
 
         // Structural-blockquote path: when the consumer registers a
         // `types.blockquote` matcher, plain blockquotes (NOT GFM alerts -
@@ -1470,6 +1484,11 @@ function convertMarkdown(
         }
 
         currentBlockquoteStyle = style ?? 'normal'
+
+        if (quoteStartsListItem && listItemBlock) {
+          listItemBlock.style = currentBlockquoteStyle
+          currentBlockTookBlockquoteStyle = true
+        }
         break
       }
       case 'blockquote_close': {
