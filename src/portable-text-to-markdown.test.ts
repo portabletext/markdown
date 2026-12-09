@@ -1089,7 +1089,7 @@ describe(portableTextToMarkdown.name, () => {
       ])
     })
 
-    test('a nested list as the only content of a task item outlives the checkbox', () => {
+    test('a nested list as the only content of a task item round-trips with the checkbox', () => {
       const markdown = portableTextToMarkdown(
         [
           {
@@ -1136,10 +1136,8 @@ describe(portableTextToMarkdown.name, () => {
         ],
         {types: {list: DefaultListRenderer}},
       )
-      // The nested list's structure wins over the checkbox: `- [x] - sub`
-      // would reparse with the whole nested list flattened into the task
-      // item's text, while the bare checkbox merely reparses as literal
-      // `[x]` text on a plain bullet.
+      // The marker goes on its own line because `- [x] - sub` would reparse
+      // with the whole nested list flattened into the task item's text.
       expect(markdown).toEqual('- [x]\n  - sub')
 
       const keyGenerator = createTestKeyGenerator()
@@ -1149,9 +1147,10 @@ describe(portableTextToMarkdown.name, () => {
           _key: 'k0',
           style: 'normal',
           markDefs: [],
-          children: [{_type: 'span', _key: 'k1', text: '[x]', marks: []}],
-          listItem: 'bullet',
+          children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+          listItem: 'task',
           level: 1,
+          checked: true,
         },
         {
           _type: 'block',
@@ -5135,6 +5134,38 @@ describe(portableTextToMarkdown.name, () => {
         const markdown = '- [x] foo'
         const portableText = markdownToPortableText(markdown)
         expect(portableTextToMarkdown(portableText)).toBe(markdown)
+      })
+
+      test('a bullet item whose text is only a checkbox-shaped run round-trips unescaped', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b0',
+            style: 'normal',
+            listItem: 'bullet',
+            level: 1,
+            markDefs: [],
+            children: [{_type: 'span', _key: 's0', text: '[x]', marks: []}],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('- [x]')
+        expect(
+          markdownToPortableText(markdown, {
+            keyGenerator: createTestKeyGenerator(),
+          }),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            listItem: 'bullet',
+            level: 1,
+            markDefs: [],
+            children: [{_type: 'span', _key: 'k1', text: '[x]', marks: []}],
+          },
+        ])
       })
 
       test('mixed task and bullet round-trip', () => {

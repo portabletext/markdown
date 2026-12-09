@@ -3337,6 +3337,489 @@ describe(markdownToPortableText.name, () => {
         ])
       })
 
+      test('a checkbox with nothing after it is text, not a checkbox', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText('- [x]', {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '[x]', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'bullet',
+            level: 1,
+          },
+        ])
+      })
+
+      test('a task holding only an image keeps its checkbox', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(
+          markdownToPortableText('- [x] ![a](b.png)', {keyGenerator}),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'image', _key: 'k1', src: 'b.png', alt: 'a'}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+      })
+
+      test('a bare checkbox followed by a nested list is a task holding the list', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(
+          markdownToPortableText('- [x]\n  - sub', {keyGenerator}),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+          {
+            _type: 'block',
+            _key: 'k2',
+            children: [{_type: 'span', _key: 'k3', text: 'sub', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'bullet',
+            level: 2,
+          },
+        ])
+      })
+
+      test('a bare unchecked checkbox followed by a nested list is a task', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(
+          markdownToPortableText('- [ ]\n  - sub', {keyGenerator}),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: false,
+          },
+          {
+            _type: 'block',
+            _key: 'k2',
+            children: [{_type: 'span', _key: 'k3', text: 'sub', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'bullet',
+            level: 2,
+          },
+        ])
+      })
+
+      test('a bare checkbox followed by a quote is a task holding the quote', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(
+          markdownToPortableText('- [x]\n  > quote', {keyGenerator}),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: 'quote', marks: []}],
+            markDefs: [],
+            style: 'blockquote',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+      })
+
+      test('a bare checkbox followed by a code fence is a task holding the code', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(
+          markdownToPortableText('- [x]\n  ```\n  code\n  ```', {keyGenerator}),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+          {_type: 'code', _key: 'k2', code: 'code'},
+        ])
+      })
+
+      test('a bare checkbox separated from the next block by a blank line is text', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(
+          markdownToPortableText('- [x]\n\n  - sub', {keyGenerator}),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '[x]', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'bullet',
+            level: 1,
+          },
+          {
+            _type: 'block',
+            _key: 'k2',
+            children: [{_type: 'span', _key: 'k3', text: 'sub', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'bullet',
+            level: 2,
+          },
+        ])
+      })
+
+      test('a checkbox at the end of the first line is text, not a checkbox', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText('- [x]\n  foo', {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '[x] foo', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'bullet',
+            level: 1,
+          },
+        ])
+      })
+
+      test('a checkbox followed by a tab', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText('- [ ]\tfoo', {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: false,
+          },
+        ])
+      })
+
+      test('a checkbox followed by a tab at the end of the line is text', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(
+          markdownToPortableText('- [x]\t\n  foo', {keyGenerator}),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [
+              {_type: 'span', _key: 'k1', text: '[x]\t foo', marks: []},
+            ],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'bullet',
+            level: 1,
+          },
+        ])
+      })
+
+      test('a checkbox followed by a hard break is text', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(
+          markdownToPortableText('- [x]  \n  foo', {keyGenerator}),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [
+              {_type: 'span', _key: 'k1', text: '[x]\nfoo', marks: []},
+            ],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'bullet',
+            level: 1,
+          },
+        ])
+      })
+
+      test('a checkbox followed by a nonbreaking space keeps the space', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(
+          markdownToPortableText('- [x]\u00a0foo', {keyGenerator}),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [
+              {_type: 'span', _key: 'k1', text: '\u00a0foo', marks: []},
+            ],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+      })
+
+      test('a nonbreaking space at the end of the line is still a checkbox', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText('- [x]\u00a0', {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '\u00a0', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+      })
+
+      test('a checkbox opening a quote in an item is text', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText('- > [x] foo', {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '[x] foo', marks: []}],
+            markDefs: [],
+            style: 'blockquote',
+            listItem: 'bullet',
+            level: 1,
+          },
+        ])
+      })
+
+      test('a list inside a quote still reads its own checkbox', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText('> - [x] foo', {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+            markDefs: [],
+            style: 'blockquote',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+      })
+
+      test('a checkbox opening an ATX heading in an item is text', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText('- # [x] foo', {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '[x] foo', marks: []}],
+            markDefs: [],
+            style: 'h1',
+            listItem: 'bullet',
+            level: 1,
+          },
+        ])
+      })
+
+      test('a checkbox opening a setext heading in an item is text', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(
+          markdownToPortableText('- [x] foo\n  ---', {keyGenerator}),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '[x] foo', marks: []}],
+            markDefs: [],
+            style: 'h2',
+            listItem: 'bullet',
+            level: 1,
+          },
+        ])
+      })
+
+      test('a checkbox in a nested item belongs to the nested item', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText('- - [x] foo', {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'bullet',
+            level: 1,
+          },
+          {
+            _type: 'block',
+            _key: 'k2',
+            children: [{_type: 'span', _key: 'k3', text: 'foo', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 2,
+            checked: true,
+          },
+        ])
+      })
+
+      test('a checkbox after the opening block of an item is text', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(
+          markdownToPortableText('- ```\n  foo\n  ```\n\n  [x] bar', {
+            keyGenerator,
+          }),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'bullet',
+            level: 1,
+          },
+          {_type: 'code', _key: 'k2', code: 'foo'},
+          {
+            _type: 'block',
+            _key: 'k3',
+            children: [{_type: 'span', _key: 'k4', text: '[x] bar', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'bullet',
+            level: 1,
+          },
+        ])
+      })
+
+      test('a checkbox that matches a link reference is a link, not a checkbox', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(
+          markdownToPortableText('- [x] foo\n\n[x]: https://example.com', {
+            keyGenerator,
+          }),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [
+              {_type: 'span', _key: 'k2', text: 'x', marks: ['k1']},
+              {_type: 'span', _key: 'k3', text: ' foo', marks: []},
+            ],
+            markDefs: [
+              {_key: 'k1', _type: 'link', href: 'https://example.com'},
+            ],
+            style: 'normal',
+            listItem: 'bullet',
+            level: 1,
+          },
+        ])
+      })
+
+      test('a link reference matching the checkbox label is matched case-insensitively', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(
+          markdownToPortableText('- [X] foo\n\n[x]: https://example.com', {
+            keyGenerator,
+          }),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [
+              {_type: 'span', _key: 'k2', text: 'X', marks: ['k1']},
+              {_type: 'span', _key: 'k3', text: ' foo', marks: []},
+            ],
+            markDefs: [
+              {_key: 'k1', _type: 'link', href: 'https://example.com'},
+            ],
+            style: 'normal',
+            listItem: 'bullet',
+            level: 1,
+          },
+        ])
+      })
+
+      test('a link reference labelled with a space leaves an unchecked checkbox alone', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(
+          markdownToPortableText('- [ ] foo\n\n[ ]: https://example.com', {
+            keyGenerator,
+          }),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: false,
+          },
+          {
+            _type: 'block',
+            _key: 'k2',
+            children: [
+              {_type: 'span', _key: 'k3', text: '[ ]: ', marks: []},
+              {
+                _type: 'span',
+                _key: 'k5',
+                text: 'https://example.com',
+                marks: ['k4'],
+              },
+            ],
+            markDefs: [
+              {_key: 'k4', _type: 'link', href: 'https://example.com'},
+            ],
+            style: 'normal',
+          },
+        ])
+      })
+
+      test('a task holding only an image loses its checkbox to a matching link reference', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(
+          markdownToPortableText(
+            '- [x] ![a](b.png)\n\n[x]: https://example.com',
+            {keyGenerator},
+          ),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [
+              {_type: 'span', _key: 'k2', text: 'x', marks: ['k1']},
+              {_type: 'span', _key: 'k3', text: ' ', marks: []},
+              {_type: 'image', _key: 'k4', src: 'b.png', alt: 'a'},
+            ],
+            markDefs: [
+              {_key: 'k1', _type: 'link', href: 'https://example.com'},
+            ],
+            style: 'normal',
+            listItem: 'bullet',
+            level: 1,
+          },
+        ])
+      })
+
       test('uppercase X is also checked', () => {
         const keyGenerator = createTestKeyGenerator()
         expect(markdownToPortableText('- [X] foo', {keyGenerator})).toEqual([
@@ -9644,6 +10127,227 @@ describe(markdownToPortableText.name, () => {
             },
           ],
           kind: 'task',
+        },
+      ])
+    })
+
+    test('a checkbox followed by a tab at the end of the line is text', () => {
+      const keyGenerator = createTestKeyGenerator()
+      expect(
+        markdownToPortableText(
+          '- [x]\t\n  foo',
+          getListTestOptions(keyGenerator),
+        ),
+      ).toEqual([
+        {
+          _key: 'k3',
+          _type: 'list',
+          items: [
+            {
+              _key: 'k0',
+              _type: 'list-item',
+              content: [
+                {
+                  _key: 'k1',
+                  _type: 'block',
+                  children: [
+                    {
+                      _key: 'k2',
+                      _type: 'span',
+                      marks: [],
+                      text: '[x]\t foo',
+                    },
+                  ],
+                  markDefs: [],
+                  style: 'normal',
+                },
+              ],
+            },
+          ],
+          kind: 'bullet',
+        },
+      ])
+    })
+
+    test('a checkbox followed by a nonbreaking space keeps the space', () => {
+      const keyGenerator = createTestKeyGenerator()
+      expect(
+        markdownToPortableText(
+          '- [x]\u00a0foo',
+          getListTestOptions(keyGenerator),
+        ),
+      ).toEqual([
+        {
+          _key: 'k3',
+          _type: 'list',
+          items: [
+            {
+              _key: 'k0',
+              _type: 'list-item',
+              checked: true,
+              content: [
+                {
+                  _key: 'k1',
+                  _type: 'block',
+                  children: [
+                    {
+                      _key: 'k2',
+                      _type: 'span',
+                      marks: [],
+                      text: '\u00a0foo',
+                    },
+                  ],
+                  markDefs: [],
+                  style: 'normal',
+                },
+              ],
+            },
+          ],
+          kind: 'task',
+        },
+      ])
+    })
+
+    test('a checkbox opening a quote in an item is text', () => {
+      const keyGenerator = createTestKeyGenerator()
+      expect(
+        markdownToPortableText('- > [x] foo', getListTestOptions(keyGenerator)),
+      ).toEqual([
+        {
+          _key: 'k3',
+          _type: 'list',
+          items: [
+            {
+              _key: 'k0',
+              _type: 'list-item',
+              content: [
+                {
+                  _key: 'k1',
+                  _type: 'block',
+                  children: [
+                    {
+                      _key: 'k2',
+                      _type: 'span',
+                      marks: [],
+                      text: '[x] foo',
+                    },
+                  ],
+                  markDefs: [],
+                  style: 'blockquote',
+                },
+              ],
+            },
+          ],
+          kind: 'bullet',
+        },
+      ])
+    })
+
+    test('a list inside a quote still reads its own checkbox', () => {
+      const keyGenerator = createTestKeyGenerator()
+      expect(
+        markdownToPortableText('> - [x] foo', getListTestOptions(keyGenerator)),
+      ).toEqual([
+        {
+          _key: 'k3',
+          _type: 'list',
+          items: [
+            {
+              _key: 'k0',
+              _type: 'list-item',
+              checked: true,
+              content: [
+                {
+                  _key: 'k1',
+                  _type: 'block',
+                  children: [
+                    {
+                      _key: 'k2',
+                      _type: 'span',
+                      marks: [],
+                      text: 'foo',
+                    },
+                  ],
+                  markDefs: [],
+                  style: 'blockquote',
+                },
+              ],
+            },
+          ],
+          kind: 'task',
+        },
+      ])
+    })
+
+    test('a checkbox opening an ATX heading in an item is text', () => {
+      const keyGenerator = createTestKeyGenerator()
+      expect(
+        markdownToPortableText('- # [x] foo', getListTestOptions(keyGenerator)),
+      ).toEqual([
+        {
+          _key: 'k3',
+          _type: 'list',
+          items: [
+            {
+              _key: 'k0',
+              _type: 'list-item',
+              content: [
+                {
+                  _key: 'k1',
+                  _type: 'block',
+                  children: [
+                    {
+                      _key: 'k2',
+                      _type: 'span',
+                      marks: [],
+                      text: '[x] foo',
+                    },
+                  ],
+                  markDefs: [],
+                  style: 'h1',
+                },
+              ],
+            },
+          ],
+          kind: 'bullet',
+        },
+      ])
+    })
+
+    test('a checkbox opening a setext heading in an item is text', () => {
+      const keyGenerator = createTestKeyGenerator()
+      expect(
+        markdownToPortableText(
+          '- [x] foo\n  ---',
+          getListTestOptions(keyGenerator),
+        ),
+      ).toEqual([
+        {
+          _key: 'k3',
+          _type: 'list',
+          items: [
+            {
+              _key: 'k0',
+              _type: 'list-item',
+              content: [
+                {
+                  _key: 'k1',
+                  _type: 'block',
+                  children: [
+                    {
+                      _key: 'k2',
+                      _type: 'span',
+                      marks: [],
+                      text: '[x] foo',
+                    },
+                  ],
+                  markDefs: [],
+                  style: 'h2',
+                },
+              ],
+            },
+          ],
+          kind: 'bullet',
         },
       ])
     })
