@@ -1713,22 +1713,7 @@ describe(portableTextToMarkdown.name, () => {
             key === '_key' ? undefined : value,
           ),
         ),
-      ).toEqual([
-        {
-          _type: 'block',
-          style: 'normal',
-          markDefs: [],
-          listItem: 'bullet',
-          level: 1,
-          children: [{_type: 'span', text: '', marks: []}],
-        },
-        {
-          _type: 'block',
-          style: 'h3',
-          markDefs: [],
-          children: [{_type: 'span', text: 'foo\nbar', marks: []}],
-        },
-      ])
+      ).toEqual(value)
     })
     test('break tags write custom heading', () => {
       const value = [

@@ -2144,6 +2144,213 @@ describe(markdownToPortableText.name, () => {
       })
     })
 
+    describe('an item that starts with a heading', () => {
+      test('the heading is the list item', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText('- # H', {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: 'H', marks: []}],
+            markDefs: [],
+            style: 'h1',
+            listItem: 'bullet',
+            level: 1,
+          },
+        ])
+      })
+
+      test('the heading round-trips through portableTextToMarkdown', () => {
+        const markdown = portableTextToMarkdown(
+          markdownToPortableText('- # H', {
+            keyGenerator: createTestKeyGenerator(),
+          }),
+        )
+
+        expect(markdown).toBe('- # H')
+      })
+
+      test('a checkbox after the heading marker is heading text, not a task', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText('- # [x] H', {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '[x] H', marks: []}],
+            markDefs: [],
+            style: 'h1',
+            listItem: 'bullet',
+            level: 1,
+          },
+        ])
+      })
+
+      test('a checkbox after the heading marker is written back escaped and reads back the same', () => {
+        const markdown = portableTextToMarkdown(
+          markdownToPortableText('- # [x] H', {
+            keyGenerator: createTestKeyGenerator(),
+          }),
+        )
+
+        expect(markdown).toBe('- # \\[x] H')
+        expect(
+          markdownToPortableText(markdown, {
+            keyGenerator: createTestKeyGenerator(),
+          }),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '[x] H', marks: []}],
+            markDefs: [],
+            style: 'h1',
+            listItem: 'bullet',
+            level: 1,
+          },
+        ])
+      })
+
+      test('a heading in a second block stays its own block after an empty task paragraph', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(
+          markdownToPortableText('- [x] []()\n\n  # H', {keyGenerator}),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+          {
+            _type: 'block',
+            _key: 'k2',
+            children: [{_type: 'span', _key: 'k3', text: 'H', marks: []}],
+            markDefs: [],
+            style: 'h1',
+          },
+        ])
+      })
+
+      test('an empty task paragraph followed by a heading round-trips through portableTextToMarkdown', () => {
+        const markdown = portableTextToMarkdown(
+          markdownToPortableText('- [x] []()\n\n  # H', {
+            keyGenerator: createTestKeyGenerator(),
+          }),
+        )
+
+        expect(markdown).toBe('- [x] \n\n# H')
+        expect(
+          markdownToPortableText(markdown, {
+            keyGenerator: createTestKeyGenerator(),
+          }),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '[x]', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'bullet',
+            level: 1,
+          },
+          {
+            _type: 'block',
+            _key: 'k2',
+            children: [{_type: 'span', _key: 'k3', text: 'H', marks: []}],
+            markDefs: [],
+            style: 'h1',
+          },
+        ])
+      })
+
+      test('a heading in a second block stays its own block after a paragraph holding only an empty link', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(
+          markdownToPortableText('- [](https://example.com)\n\n  # H', {
+            keyGenerator,
+          }),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k2', text: '', marks: []}],
+            markDefs: [
+              {_key: 'k1', _type: 'link', href: 'https://example.com'},
+            ],
+            style: 'normal',
+            listItem: 'bullet',
+            level: 1,
+          },
+          {
+            _type: 'block',
+            _key: 'k3',
+            children: [{_type: 'span', _key: 'k4', text: 'H', marks: []}],
+            markDefs: [],
+            style: 'h1',
+          },
+        ])
+      })
+
+      test("a declining structural list matcher gives the flat path's heading item", () => {
+        const declined = markdownToPortableText('- # H', {
+          keyGenerator: createTestKeyGenerator(),
+          types: {list: () => undefined},
+        })
+
+        const neverRegistered = markdownToPortableText('- # H', {
+          keyGenerator: createTestKeyGenerator(),
+        })
+
+        expect(omitKeys(declined)).toEqual(omitKeys(neverRegistered))
+        expect(declined).toEqual([
+          {
+            _type: 'block',
+            _key: 'k1',
+            children: [{_type: 'span', _key: 'k2', text: 'H', marks: []}],
+            markDefs: [],
+            style: 'h1',
+            listItem: 'bullet',
+            level: 1,
+          },
+        ])
+      })
+
+      test('a declining structural list matcher keeps a heading after a paragraph out of the list', () => {
+        const declined = markdownToPortableText('- foo\n\n  # H', {
+          keyGenerator: createTestKeyGenerator(),
+          types: {list: () => undefined},
+        })
+
+        const neverRegistered = markdownToPortableText('- foo\n\n  # H', {
+          keyGenerator: createTestKeyGenerator(),
+        })
+
+        expect(omitKeys(declined)).toEqual(omitKeys(neverRegistered))
+        expect(declined).toEqual([
+          {
+            _type: 'block',
+            _key: 'k1',
+            children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'bullet',
+            level: 1,
+          },
+          {
+            _type: 'block',
+            _key: 'k3',
+            children: [{_type: 'span', _key: 'k4', text: 'H', marks: []}],
+            markDefs: [],
+            style: 'h1',
+          },
+        ])
+      })
+    })
+
     describe('ordered', () => {
       test('default ordered list', () => {
         const keyGenerator = createTestKeyGenerator()
@@ -11997,6 +12204,26 @@ describe(markdownToPortableText.name, () => {
           line: 1,
         },
       ])
+    })
+
+    test('a heading that starts a list item in a callout does not trigger the callout content style fallback', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const onDegradation = vi.fn<(report: DegradationReport) => void>()
+      const schema = compileSchema(
+        defineSchema({
+          styles: [{name: 'normal'}, {name: 'h1'}],
+          lists: [{name: 'bullet'}],
+          blockObjects: [defaultCalloutObjectDefinition],
+        }),
+      )
+
+      markdownToPortableText('> [!NOTE]\n> - # foo', {
+        keyGenerator,
+        schema,
+        onDegradation,
+      })
+
+      expect(onDegradation).not.toHaveBeenCalled()
     })
 
     test('a heading falling back to `normal` on its own does not also trigger the callout content style fallback', () => {

@@ -109,47 +109,36 @@ describe(applyMarkdownEdit.name, () => {
 
   test('a document-wide refusal drops stored empty blocks instead of adopting their keys', () => {
     const keyGenerator = createTestKeyGenerator()
-    // A heading carrying `listItem` serializes to `- ## title text`, which
-    // reparses as two blocks: the round trip changes the node count, so
-    // the origin trace refuses and nothing may adopt, including the
-    // trailing empty block, whose anchor (the payload's verbatim key)
-    // would otherwise still be found in the result.
+    // An inline object the parser reads back as text changes the block's
+    // text on the round trip, so the origin trace refuses and nothing may
+    // adopt, including the trailing empty block, whose anchor (the
+    // payload's verbatim key) would otherwise still be found in the result.
     const stored = [
       {
         _type: 'block',
         _key: 'b1',
-        style: 'h2',
-        listItem: 'bullet',
-        level: 1,
+        style: 'normal',
         markDefs: [],
-        children: [{_type: 'span', _key: 's1', text: 'title text', marks: []}],
+        children: [
+          {_type: 'span', _key: 's1', text: 'title ', marks: []},
+          {_type: 'wikilink', _key: 'w1'},
+        ],
       },
       {_type: 'product', _key: 'p1', sku: 'abc-123'},
       block('e1', 'es1', ''),
     ]
-    const markdown = portableTextToMarkdown(structuredClone(stored))
+    const serialize = {types: {wikilink: () => '[[foo]]'}}
+    const markdown = portableTextToMarkdown(structuredClone(stored), serialize)
     expect(markdown).toEqual(
-      '- ## title text\n\n```json:object\n{\n  "_type": "product",\n  "_key": "p1",\n  "sku": "abc-123"\n}\n```',
+      'title [[foo]]\n\n```json:object\n{\n  "_type": "product",\n  "_key": "p1",\n  "sku": "abc-123"\n}\n```',
     )
     expect(
-      applyMarkdownEdit(stored, markdown, {deserialize: {keyGenerator}}),
+      applyMarkdownEdit(stored, markdown, {
+        serialize,
+        deserialize: {keyGenerator},
+      }),
     ).toEqual([
-      {
-        _type: 'block',
-        _key: 'k0',
-        style: 'normal',
-        markDefs: [],
-        children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
-        listItem: 'bullet',
-        level: 1,
-      },
-      {
-        _type: 'block',
-        _key: 'k2',
-        style: 'h2',
-        markDefs: [],
-        children: [{_type: 'span', _key: 'k3', text: 'title text', marks: []}],
-      },
+      block('k0', 'k1', 'title [[foo]]'),
       {_type: 'product', _key: 'p1', sku: 'abc-123'},
     ])
   })

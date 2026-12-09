@@ -907,6 +907,11 @@ function convertMarkdown(
       if (candidate.type === 'list_item_close') {
         break
       }
+      if (candidate.type === 'heading_open') {
+        // GFM only reads a checkbox as one at the start of the item's own
+        // paragraph, so `- # [x] foo` is a heading whose text is `[x] foo`.
+        break
+      }
       if (candidate.type === 'inline') {
         inlineIndex = j
         break
@@ -962,6 +967,21 @@ function convertMarkdown(
   // block explicitly, never sharing `currentBlock` with surrounding text.
   let currentBlockIsPlainParagraph = false
   const plainParagraphBlocks = new WeakSet<PortableTextTextBlock>()
+  // Provenance for the innermost open list item: whether a content block
+  // has been opened into the item's start yet. The flat path opens an
+  // item's text block at `list_item_open`, before its content is known, so
+  // a block that starts the item (a heading, a quote) takes that block over
+  // instead of leaving an empty one behind. Absence of children is not the
+  // same question: a first paragraph can produce no children of its own
+  // (`- [x] []()`) and still be the item's first block, and a heading after
+  // it is a second block, the way GitHub reads it.
+  let listItemStartUnopened = false
+  // The structural path has no such placeholder to take over, so a heading
+  // that opens its item is recorded here instead, for a declining
+  // `types.list` matcher's fallback to stamp exactly what the flat path
+  // would have stamped.
+  let currentBlockOpensListItem = false
+  const itemOpeningHeadingBlocks = new WeakSet<PortableTextTextBlock>()
 
   // Callout state
   let calloutStartIndex: number | null = null
@@ -1120,6 +1140,8 @@ function convertMarkdown(
     currentMarkDefs = []
     currentBlockTookBlockquoteStyle = provenance?.tookBlockquoteStyle ?? false
     currentBlockIsPlainParagraph = provenance?.isPlainParagraph ?? false
+    currentBlockOpensListItem = false
+    listItemStartUnopened = false
   }
 
   const splitCellBlocks = new WeakSet<PortableTextTextBlock>()
@@ -1171,6 +1193,10 @@ function convertMarkdown(
 
     if (currentBlockIsPlainParagraph) {
       plainParagraphBlocks.add(currentBlock)
+    }
+
+    if (currentBlockOpensListItem) {
+      itemOpeningHeadingBlocks.add(currentBlock)
     }
 
     pushBlock(currentBlock)
@@ -1345,6 +1371,10 @@ function convertMarkdown(
             }
           }
 
+          // The item's placeholder block is this paragraph's block now, so a
+          // heading in a later block of the same item is a block of its own,
+          // however few children the paragraph ends up with.
+          listItemStartUnopened = false
           break
         }
 
@@ -1421,7 +1451,36 @@ function convertMarkdown(
           break
         }
 
+        const listItemFrame = listContainerStack.at(-1)
+
+        // A flat list item opens its text block before its content is known.
+        // When the item starts with a heading, nothing has been opened into
+        // that block yet, so it takes the heading's style and the heading is
+        // the list item.
+        const listItemBlock = currentBlock as PortableTextTextBlock | null
+        if (
+          inListItem &&
+          !listItemFrame &&
+          listItemBlock !== null &&
+          listItemBlock.listItem !== undefined &&
+          listItemStartUnopened
+        ) {
+          listItemBlock.style = style
+          currentBlockTookBlockquoteStyle = false
+          listItemStartUnopened = false
+          break
+        }
+
+        // Structural path: a heading opening its item has no placeholder to
+        // take over, so remember it for a declining `types.list` matcher's
+        // fallback, which stamps what the flat path would have stamped.
+        const headingOpensListItem =
+          inListItem &&
+          currentBlock === null &&
+          listItemFrame?.currentItem?.content.length === 0
+
         startBlock(style)
+        currentBlockOpensListItem = headingOpensListItem
         break
       }
       case 'heading_close':
@@ -1747,12 +1806,20 @@ function convertMarkdown(
               let mergeTarget: PortableTextTextBlock | null = null
 
               for (const block of item.content) {
+                // A heading opening the item takes over the flat path's
+                // placeholder there, so it carries the item's list fields
+                // too, but it never accumulates further content: the flat
+                // path's `heading_close` always flushes.
+                const opensItem =
+                  isTextBlock({schema: consolidatedOptions.schema}, block) &&
+                  itemOpeningHeadingBlocks.has(block)
                 const isStampable =
                   itemListType !== null &&
                   isTextBlock({schema: consolidatedOptions.schema}, block) &&
                   !('listItem' in block) &&
-                  !/^h[1-6]$/.test(block.style ?? '') &&
-                  plainParagraphBlocks.has(block)
+                  (opensItem ||
+                    (!/^h[1-6]$/.test(block.style ?? '') &&
+                      plainParagraphBlocks.has(block)))
 
                 if (!isStampable) {
                   mergeTarget = null
@@ -1760,7 +1827,11 @@ function convertMarkdown(
                   continue
                 }
 
-                if (mergeTarget && mergeTarget.style === block.style) {
+                if (
+                  !opensItem &&
+                  mergeTarget &&
+                  mergeTarget.style === block.style
+                ) {
                   mergeTarget.children.push(...block.children)
                   mergeTarget.markDefs = [
                     ...(mergeTarget.markDefs ?? []),
@@ -1769,13 +1840,14 @@ function convertMarkdown(
                   continue
                 }
 
-                mergeTarget = {
+                const stampedBlock: PortableTextTextBlock = {
                   ...block,
                   listItem: itemListType as string,
                   level,
                   ...(itemChecked === undefined ? {} : {checked: itemChecked}),
                 }
-                pushBlock(mergeTarget)
+                mergeTarget = opensItem ? null : stampedBlock
+                pushBlock(stampedBlock)
               }
             }
           }
@@ -1885,6 +1957,7 @@ function convertMarkdown(
         }
 
         ensureListBlock(listType, checked)
+        listItemStartUnopened = true
         inListItem = true
         break
       }
