@@ -3195,6 +3195,178 @@ describe(portableTextToMarkdown.name, () => {
       expect(portableTextToMarkdown(portableText)).toBe('> foo  \n> \\\n> bar')
     })
 
+    test('a hard break in a quoted list item stays in the item', () => {
+      const portableText = [
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'blockquote',
+          listItem: 'bullet',
+          level: 1,
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: 'foo\nbar', marks: []}],
+        },
+      ]
+      const markdown = portableTextToMarkdown(portableText)
+      expect(markdown).toBe('- > foo  \n  > bar')
+      expect(
+        markdownToPortableText(markdown, {
+          keyGenerator: createTestKeyGenerator(),
+        }),
+      ).toEqual(portableText)
+    })
+
+    test('a hard break in a quoted task item stays in the task', () => {
+      const portableText = [
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'blockquote',
+          listItem: 'task',
+          level: 1,
+          checked: true,
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: 'foo\nbar', marks: []}],
+        },
+      ]
+      expect(portableTextToMarkdown(portableText)).toBe('- [x] > foo  \n  bar')
+    })
+
+    test('an empty line in a quoted task item stays in the task', () => {
+      const portableText = [
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'blockquote',
+          listItem: 'task',
+          level: 1,
+          checked: true,
+          markDefs: [],
+          children: [
+            {_type: 'span', _key: 'k1', text: 'foo\n\nbar', marks: []},
+          ],
+        },
+      ]
+      expect(portableTextToMarkdown(portableText)).toBe(
+        '- [x] > foo  \n  \\\n  bar',
+      )
+    })
+
+    test('a quoted task item ending in a hard break gains no backslash', () => {
+      const portableText = [
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'blockquote',
+          listItem: 'task',
+          level: 1,
+          checked: true,
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: 'foo\n', marks: []}],
+        },
+      ]
+      expect(portableTextToMarkdown(portableText)).toBe('- [x] > foo')
+    })
+
+    test('a quoted task item keeps a non-breaking space at the end of a line', () => {
+      const portableText = [
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'blockquote',
+          listItem: 'task',
+          level: 1,
+          checked: true,
+          markDefs: [],
+          children: [
+            {
+              _type: 'span',
+              _key: 'k1',
+              text: 'foo\n\u00a0\nbar\u00a0',
+              marks: [],
+            },
+          ],
+        },
+      ]
+      expect(portableTextToMarkdown(portableText)).toBe(
+        '- [x] > foo  \n  \u00a0  \n  bar\u00a0',
+      )
+    })
+
+    test('a hard break in a quoted numbered list item stays in the item', () => {
+      const portableText = [
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'blockquote',
+          listItem: 'number',
+          level: 1,
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: 'foo\nbar', marks: []}],
+        },
+      ]
+      const markdown = portableTextToMarkdown(portableText)
+      expect(markdown).toBe('1. > foo  \n   > bar')
+      expect(
+        markdownToPortableText(markdown, {
+          keyGenerator: createTestKeyGenerator(),
+        }),
+      ).toEqual(portableText)
+    })
+
+    test('a hard break in a nested quoted list item stays in the item', () => {
+      const portableText = [
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          listItem: 'bullet',
+          level: 1,
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+        },
+        {
+          _type: 'block',
+          _key: 'k2',
+          style: 'blockquote',
+          listItem: 'bullet',
+          level: 2,
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k3', text: 'bar\nbaz', marks: []}],
+        },
+      ]
+      const markdown = portableTextToMarkdown(portableText)
+      expect(markdown).toBe('- foo\n   - > bar  \n     > baz')
+      expect(
+        markdownToPortableText(markdown, {
+          keyGenerator: createTestKeyGenerator(),
+        }),
+      ).toEqual(portableText)
+    })
+
+    test('an empty line between hard breaks in a quoted list item stays in the item', () => {
+      const portableText = [
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'blockquote',
+          listItem: 'bullet',
+          level: 1,
+          markDefs: [],
+          children: [
+            {_type: 'span', _key: 'k1', text: 'foo\n\nbar', marks: []},
+          ],
+        },
+      ]
+      const markdown = portableTextToMarkdown(portableText)
+      expect(markdown).toBe('- > foo  \n  > \\\n  > bar')
+      expect(
+        markdownToPortableText(markdown, {
+          keyGenerator: createTestKeyGenerator(),
+        }),
+      ).toEqual(portableText)
+    })
+
     test('an empty line between hard breaks in a list item uses a backslash break', () => {
       const keyGenerator = createTestKeyGenerator()
       const portableText = [
