@@ -30,14 +30,16 @@ export type SerializeDegradationType =
  * top-level block reports a numeric first segment rather than the key the
  * conversion generates for it internally (`[0]`, never a made-up key).
  * `path` is best-effort: it names the deepest node the conversion can
- * re-find from its enclosing top-level block, falling back to just the
- * top-level segment when it can't. That happens when a custom renderer
- * clones a nested node under a different identity before rendering it,
- * and it also happens for a keyless nested span, since the conversion
+ * re-find, stopping at an enclosing node when it can't reach the node
+ * itself. A keyless nested span is unreachable, since the conversion
  * rebuilds every marked span into a new wrapper object with no stable
- * reference back to the original and nothing to search by once the
- * `_key` is missing too. An annotation covering several spans reports
- * the first covered span's path.
+ * reference back to the original and no `_key` to search by either, so
+ * its path stops at the text block that held it (`[{_key: 't1'},
+ * 'rows', {_key: 'r1'}, 'cells', {_key: 'c1'}, 'value', {_key: 'b1'}]`
+ * for a keyless span in that same cell). A node a custom renderer cloned
+ * under a different identity before rendering it leaves only the
+ * top-level segment. An annotation covering several spans reports the
+ * first covered span's path.
  * `snippet` is the offending text, truncated to 40 characters with an
  * ellipsis, present whenever there's a specific piece of text to quote and
  * absent when there is none (an empty span, say). `message` is
@@ -187,10 +189,11 @@ function findDescendantPath(
  * happens when a custom renderer clones a node under a different identity
  * before rendering it, or when the node in question (a nested span with
  * no `_key` of its own) has neither a stable reference nor a `_key` to
- * search by. A `_key` search also can't tell apart two spans that share a
+ * search by. A `_key` search cannot tell apart two spans that share a
  * `_key` across separate `children` arrays of the same top-level block
- * (rows, table cells): whichever one the search reaches first wins, even
- * if it isn't the one that degraded.
+ * (rows, table cells), so callers start it inside the text block that
+ * held the span rather than at the top-level block, which keeps the
+ * search out of sibling text blocks that reuse the key.
  */
 /**
  * Every object reachable from `topLevelBlock` mapped to its path, by
