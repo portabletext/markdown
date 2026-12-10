@@ -11,6 +11,7 @@ import {markListItemFirstBlock} from '../list-item-first-block'
 import {consumeCellParagraph, markCellParagraph} from '../tag-hard-break'
 import type {PortableTextTypeRenderer} from '../types'
 import {validateLink} from '../validate-link'
+import {emptyTaskContent, isEmptyTaskContent} from './list-item'
 import {wrapInCodeSpan} from './marks'
 
 /**
@@ -534,11 +535,22 @@ export const DefaultListRenderer: PortableTextTypeRenderer<{
     const [promotedFirstLine = '', ...promotedRestLines] = (
       promoted?.text ?? ''
     ).split('\n')
+    // A task item that renders nothing but whitespace would lose its
+    // checkbox to GFM, which reads `- [x]` and `- [x]   ` alike as a bullet
+    // holding the text `[x]`. An empty comment is content that renders as
+    // nothing, so the item stays an empty task. An item whose content merely
+    // sits below the marker line (a fence, a nested list) still has content
+    // and keeps the bare marker.
+    const markerLineFiller =
+      value.kind === 'task' &&
+      nonEmptyBlocks.every((rendered) => isEmptyTaskContent(rendered.text))
+        ? emptyTaskContent
+        : ''
     // Trailing whitespace is trimmed from the joined head, reaching only
     // its last line: an empty item's `- ` becomes `-`, while a hard
     // break's trailing spaces on an earlier line survive.
     const head = [
-      `${marker}${promotedFirstLine}`,
+      `${marker}${markerLineFiller}${promotedFirstLine}`,
       ...(promotedRestLines.length > 0
         ? [indentLines(promotedRestLines.join('\n'))]
         : []),

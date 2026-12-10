@@ -1,6 +1,26 @@
 import type {PortableTextListItemRenderer} from '../types'
 
 /**
+ * What a task item with no content of its own puts after its checkbox. GFM
+ * needs whitespace and then content after `[ ]` for the item to be a task,
+ * so a bare `- [ ] ` reads back as a bullet holding the text `[ ]`; an empty
+ * comment is content that renders as nothing.
+ */
+export const emptyTaskContent = '<!-- -->'
+
+/**
+ * Whether a task item's rendered content leaves nothing after the checkbox.
+ * Markdown whitespace is not content, so `- [x]   ` and a lone hard break's
+ * `- [x]   \n` read back as a bullet holding the text `[x]` just like a bare
+ * `- [x]` does, and all three need the filler. A tab is whitespace here for
+ * the same reason, while an escape (`&#9;`) or a non-breaking space is
+ * content that renders as itself.
+ */
+export function isEmptyTaskContent(content: string | undefined): boolean {
+  return /^[ \t\n\r]*$/.test(content ?? '')
+}
+
+/**
  * @public
  */
 export const DefaultListItemRenderer: PortableTextListItemRenderer = ({
@@ -23,7 +43,8 @@ export const DefaultListItemRenderer: PortableTextListItemRenderer = ({
         ? value.checked
         : false
     const marker = checked ? '[x]' : '[ ]'
-    return `${indent}- ${marker} ${children}`
+    const content = isEmptyTaskContent(children) ? emptyTaskContent : children
+    return `${indent}- ${marker} ${content}`
   }
 
   return `${indent}- ${children}`

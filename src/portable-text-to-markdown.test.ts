@@ -833,6 +833,262 @@ describe(portableTextToMarkdown.name, () => {
       ).toEqual('- [ ] do it')
     })
 
+    test('a task item whose only content is an empty text block keeps its checkbox with an empty comment', () => {
+      const markdown = portableTextToMarkdown(
+        [
+          {
+            _type: 'list',
+            _key: 'l1',
+            kind: 'task',
+            items: [
+              {
+                _type: 'list-item',
+                _key: 'li1',
+                checked: true,
+                content: [
+                  {
+                    _type: 'block',
+                    _key: 'e1',
+                    style: 'normal',
+                    markDefs: [],
+                    children: [
+                      {_type: 'span', _key: 'es1', text: '', marks: []},
+                    ],
+                  },
+                ],
+              },
+              {
+                _type: 'list-item',
+                _key: 'li2',
+                checked: false,
+                content: [
+                  {
+                    _type: 'block',
+                    _key: 'e2',
+                    style: 'normal',
+                    markDefs: [],
+                    children: [
+                      {_type: 'span', _key: 'es2', text: '', marks: []},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        {types: {list: DefaultListRenderer}},
+      )
+      expect(markdown).toEqual('- [x] <!-- -->\n- [ ] <!-- -->')
+
+      const keyGenerator = createTestKeyGenerator()
+      expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+          listItem: 'task',
+          level: 1,
+          checked: true,
+        },
+        {
+          _type: 'block',
+          _key: 'k2',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k3', text: '', marks: []}],
+          listItem: 'task',
+          level: 1,
+          checked: false,
+        },
+      ])
+    })
+
+    test('a task item whose only text is spaces keeps its checkbox with an empty comment', () => {
+      const markdown = portableTextToMarkdown(
+        [
+          {
+            _type: 'list',
+            _key: 'l1',
+            kind: 'task',
+            items: [
+              {
+                _type: 'list-item',
+                _key: 'li1',
+                checked: true,
+                content: [
+                  {
+                    _type: 'block',
+                    _key: 'e1',
+                    style: 'normal',
+                    markDefs: [],
+                    children: [
+                      {_type: 'span', _key: 'es1', text: '   ', marks: []},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        {types: {list: DefaultListRenderer}},
+      )
+      expect(markdown).toEqual('- [x] <!-- -->')
+
+      const keyGenerator = createTestKeyGenerator()
+      expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+          listItem: 'task',
+          level: 1,
+          checked: true,
+        },
+      ])
+    })
+
+    test('a task item whose only text is a hard break keeps its checkbox with an empty comment', () => {
+      const markdown = portableTextToMarkdown(
+        [
+          {
+            _type: 'list',
+            _key: 'l1',
+            kind: 'task',
+            items: [
+              {
+                _type: 'list-item',
+                _key: 'li1',
+                checked: true,
+                content: [
+                  {
+                    _type: 'block',
+                    _key: 'e1',
+                    style: 'normal',
+                    markDefs: [],
+                    children: [
+                      {_type: 'span', _key: 'es1', text: '\n', marks: []},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        {types: {list: DefaultListRenderer}},
+      )
+      expect(markdown).toEqual('- [x] <!-- -->')
+
+      const keyGenerator = createTestKeyGenerator()
+      expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+          listItem: 'task',
+          level: 1,
+          checked: true,
+        },
+      ])
+    })
+
+    test('a task item whose text is a hard break followed by words keeps the break and the words', () => {
+      const markdown = portableTextToMarkdown(
+        [
+          {
+            _type: 'list',
+            _key: 'l1',
+            kind: 'task',
+            items: [
+              {
+                _type: 'list-item',
+                _key: 'li1',
+                checked: true,
+                content: [
+                  {
+                    _type: 'block',
+                    _key: 'e1',
+                    style: 'normal',
+                    markDefs: [],
+                    children: [
+                      {_type: 'span', _key: 'es1', text: '\nfoo', marks: []},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        {types: {list: DefaultListRenderer}},
+      )
+      expect(markdown).toEqual('- [x]   \n  foo')
+
+      const keyGenerator = createTestKeyGenerator()
+      expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: '\nfoo', marks: []}],
+          listItem: 'task',
+          level: 1,
+          checked: true,
+        },
+      ])
+    })
+
+    test('a task item whose block renders to spaces keeps its checkbox with an empty comment', () => {
+      const markdown = portableTextToMarkdown(
+        [
+          {
+            _type: 'list',
+            _key: 'l1',
+            kind: 'task',
+            items: [
+              {
+                _type: 'list-item',
+                _key: 'li1',
+                checked: true,
+                content: [
+                  {
+                    _type: 'block',
+                    _key: 'e1',
+                    style: 'normal',
+                    markDefs: [],
+                    children: [
+                      {_type: 'span', _key: 'es1', text: 'foo', marks: []},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        {types: {list: DefaultListRenderer}, block: {normal: () => '   '}},
+      )
+      expect(markdown).toEqual('- [x] <!-- -->')
+
+      const keyGenerator = createTestKeyGenerator()
+      expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+          listItem: 'task',
+          level: 1,
+          checked: true,
+        },
+      ])
+    })
+
     test('a nested list as the only content of a task item outlives the checkbox', () => {
       const markdown = portableTextToMarkdown(
         [
@@ -5019,6 +5275,221 @@ describe(portableTextToMarkdown.name, () => {
             },
           ]),
         ).toBe('- [ ] foo')
+      })
+
+      test('an empty unchecked task keeps its checkbox with an empty comment', () => {
+        expect(
+          portableTextToMarkdown([
+            {
+              _type: 'block',
+              _key: 'k0',
+              children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'task',
+              level: 1,
+              checked: false,
+            },
+          ]),
+        ).toBe('- [ ] <!-- -->')
+      })
+
+      test('an empty checked task keeps its checkbox with an empty comment', () => {
+        expect(
+          portableTextToMarkdown([
+            {
+              _type: 'block',
+              _key: 'k0',
+              children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'task',
+              level: 1,
+              checked: true,
+            },
+          ]),
+        ).toBe('- [x] <!-- -->')
+      })
+
+      test('a task whose only text is spaces keeps its checkbox with an empty comment', () => {
+        const markdown = portableTextToMarkdown([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '   ', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+        expect(markdown).toBe('- [x] <!-- -->')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+      })
+
+      test('a task whose only text is a hard break keeps its checkbox with an empty comment', () => {
+        const markdown = portableTextToMarkdown([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '\n', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+        expect(markdown).toBe('- [x] <!-- -->')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+      })
+
+      test('a task whose text is a hard break followed by words keeps the break and the words', () => {
+        const markdown = portableTextToMarkdown([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '\nfoo', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+        expect(markdown).toBe('- [x]   \nfoo')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: 'k1', text: '\nfoo', marks: []}],
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+      })
+
+      test('a task holding an inline object that renders to text is not empty', () => {
+        expect(
+          portableTextToMarkdown([
+            {
+              _type: 'block',
+              _key: 'k0',
+              children: [
+                {_type: 'image', _key: 'k1', url: 'https://example.com/a.png'},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'task',
+              level: 1,
+              checked: false,
+            },
+          ]),
+        ).toBe(
+          '- [ ] json:object`{"_type":"image","_key":"k1","url":"https://example.com/a.png"}`',
+        )
+      })
+
+      test('an empty unchecked task round-trips', () => {
+        const markdown = '- [ ] <!-- -->'
+        const keyGenerator = createTestKeyGenerator()
+        const portableText = markdownToPortableText(markdown, {keyGenerator})
+
+        expect(portableText).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: false,
+          },
+        ])
+        expect(portableTextToMarkdown(portableText)).toBe(markdown)
+      })
+
+      test('an empty checked task round-trips', () => {
+        const markdown = '- [x] <!-- -->'
+        const keyGenerator = createTestKeyGenerator()
+        const portableText = markdownToPortableText(markdown, {keyGenerator})
+
+        expect(portableText).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+        expect(portableTextToMarkdown(portableText)).toBe(markdown)
+      })
+
+      test('an empty task nested under an empty task round-trips', () => {
+        const markdown = ['- [x] <!-- -->', '   - [ ] <!-- -->'].join('\n')
+        const keyGenerator = createTestKeyGenerator()
+        const portableText = markdownToPortableText(markdown, {keyGenerator})
+
+        expect(portableText).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+          {
+            _type: 'block',
+            _key: 'k2',
+            children: [{_type: 'span', _key: 'k3', text: '', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 2,
+            checked: false,
+          },
+        ])
+        expect(portableTextToMarkdown(portableText)).toBe(markdown)
       })
     })
   })

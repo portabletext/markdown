@@ -933,6 +933,17 @@ function convertMarkdown(
     if (firstChild && typeof firstChild.content === 'string') {
       firstChild.content = firstChild.content.slice(match[0].length)
     }
+    // An empty task is written `- [ ] <!-- -->`: GFM needs content after the
+    // checkbox for the item to be a task at all, and an empty comment is the
+    // shortest content GitHub renders as nothing. Drop it so the item reads
+    // back as a task with no text, whatever `html.inline` would do with it.
+    if (/^<!--\s*-->$/.test(inlineToken.content)) {
+      inlineToken.content = ''
+      taskItemTextByListItemIndex.set(i, '')
+      inlineToken.children =
+        inlineToken.children?.filter((child) => child.type !== 'html_inline') ??
+        null
+    }
   }
 
   const portableText: Array<PortableTextBlock> = []
