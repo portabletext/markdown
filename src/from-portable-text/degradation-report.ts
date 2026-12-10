@@ -16,6 +16,7 @@ export type SerializeDegradationType =
   | 'decorator-dropped'
   | 'style-fallback'
   | 'list-item-fallback'
+  | 'emphasis-unreadable'
 
 /**
  * Reports a single lossy conversion, in encounter order: as the walk
@@ -64,6 +65,7 @@ export type SerializeDegradationLoss =
   | {type: 'decorator-dropped'; decorator: string}
   | {type: 'style-fallback'; style: string}
   | {type: 'list-item-fallback'; listItem: string}
+  | {type: 'emphasis-unreadable'; decorator: string}
 
 /**
  * A degradation's loss and the text block that held it, for

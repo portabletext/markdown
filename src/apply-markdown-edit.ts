@@ -3150,7 +3150,11 @@ function hasLostContent(
         degradation.markDefinition as Node
       return content.annotations.has(encodeDefinition(storedDefinition))
     }
+    // Both leave the same hole in the markdown - a decorator the text no
+    // longer carries - so both are found again the same way: the result
+    // still holding that decorator in this scope means nothing was lost.
     case 'decorator-dropped':
+    case 'emphasis-unreadable':
       return content.decorators.has(degradation.decorator)
     case 'style-fallback':
       return content.styles.has(degradation.style)

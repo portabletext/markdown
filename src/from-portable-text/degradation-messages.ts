@@ -22,4 +22,7 @@ export const serializeDegradationMessage = {
 
   'list-item-fallback': (listItem: string): string =>
     `Rendered the \`${listItem}\` list item as a plain bullet, kept the text: no \`${listItem}\` list-item renderer`,
+
+  'emphasis-unreadable': (decorator: string): string =>
+    `Wrote the \`${decorator}\` delimiters as literal text: no \`*\` or \`_\` can open or close emphasis between these characters`,
 } satisfies Record<SerializeDegradationType, (...args: never[]) => string>
