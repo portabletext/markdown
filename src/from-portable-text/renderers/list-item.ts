@@ -43,7 +43,14 @@ export const DefaultListItemRenderer: PortableTextListItemRenderer = ({
         ? value.checked
         : false
     const marker = checked ? '[x]' : '[ ]'
-    const content = isEmptyTaskContent(children) ? emptyTaskContent : children
+    // Only the marker line decides: `- [x]   \n  foo` is a bullet holding
+    // `[x]` on GitHub, so a task whose first line is only a hard break's
+    // trailing spaces needs the filler before it.
+    const content = isEmptyTaskContent(children)
+      ? emptyTaskContent
+      : isEmptyTaskContent(children?.split('\n')[0])
+        ? `${emptyTaskContent}${children}`
+        : children
     return `${indent}- ${marker} ${content}`
   }
 

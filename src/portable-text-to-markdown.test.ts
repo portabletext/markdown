@@ -1026,7 +1026,7 @@ describe(portableTextToMarkdown.name, () => {
         ],
         {types: {list: DefaultListRenderer}},
       )
-      expect(markdown).toEqual('- [x]   \n  foo')
+      expect(markdown).toEqual('- [x] <!-- -->  \n  foo')
 
       const keyGenerator = createTestKeyGenerator()
       expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
@@ -5369,7 +5369,7 @@ describe(portableTextToMarkdown.name, () => {
             checked: true,
           },
         ])
-        expect(markdown).toBe('- [x]   \nfoo')
+        expect(markdown).toBe('- [x] <!-- -->  \nfoo')
 
         const keyGenerator = createTestKeyGenerator()
         expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
