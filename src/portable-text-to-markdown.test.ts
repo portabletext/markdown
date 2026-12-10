@@ -1445,6 +1445,852 @@ describe(portableTextToMarkdown.name, () => {
       })
     })
 
+    describe('delimiters chosen from the surrounding characters', () => {
+      test('em between two word characters writes `*`', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'foo', marks: []},
+              {_type: 'span', _key: 's2', text: 'bar', marks: ['em']},
+              {_type: 'span', _key: 's3', text: 'baz', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(stored)
+
+        expect(markdown).toBe('foo*bar*baz')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'foo', marks: []},
+              {_type: 'span', _key: 'k2', text: 'bar', marks: ['em']},
+              {_type: 'span', _key: 'k3', text: 'baz', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('em between two spaces keeps `_`', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'foo ', marks: []},
+              {_type: 'span', _key: 's2', text: 'bar', marks: ['em']},
+              {_type: 'span', _key: 's3', text: ' baz', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(stored)
+
+        expect(markdown).toBe('foo _bar_ baz')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'foo ', marks: []},
+              {_type: 'span', _key: 'k2', text: 'bar', marks: ['em']},
+              {_type: 'span', _key: 'k3', text: ' baz', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('em covering the whole block keeps `_`', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: 's1', text: 'bar', marks: ['em']}],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(stored)
+
+        expect(markdown).toBe('_bar_')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: 'k1', text: 'bar', marks: ['em']}],
+          },
+        ])
+      })
+
+      test('em at the start of the block, word character after it, writes `*`', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'bar', marks: ['em']},
+              {_type: 'span', _key: 's2', text: 'baz', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(stored)
+
+        expect(markdown).toBe('*bar*baz')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'bar', marks: ['em']},
+              {_type: 'span', _key: 'k2', text: 'baz', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('em at the end of the block, word character before it, writes `*`', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'foo', marks: []},
+              {_type: 'span', _key: 's2', text: 'bar', marks: ['em']},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(stored)
+
+        expect(markdown).toBe('foo*bar*')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'foo', marks: []},
+              {_type: 'span', _key: 'k2', text: 'bar', marks: ['em']},
+            ],
+          },
+        ])
+      })
+
+      test('strong between two word characters keeps `**`', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'foo', marks: []},
+              {_type: 'span', _key: 's2', text: 'bar', marks: ['strong']},
+              {_type: 'span', _key: 's3', text: 'baz', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(stored)
+
+        expect(markdown).toBe('foo**bar**baz')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'foo', marks: []},
+              {_type: 'span', _key: 'k2', text: 'bar', marks: ['strong']},
+              {_type: 'span', _key: 'k3', text: 'baz', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('em next to a code span writes `*`', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: ['code']},
+              {_type: 'span', _key: 's2', text: 'b', marks: ['em']},
+              {_type: 'span', _key: 's3', text: 'c', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(stored)
+
+        expect(markdown).toBe('`a`*b*c')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'a', marks: ['code']},
+              {_type: 'span', _key: 'k2', text: 'b', marks: ['em']},
+              {_type: 'span', _key: 'k3', text: 'c', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('em after strike-through writes `*`: GFM leaves `_` after `~~` unparsed', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {
+                _type: 'span',
+                _key: 's1',
+                text: 'a',
+                marks: ['strike-through'],
+              },
+              {_type: 'span', _key: 's2', text: 'b', marks: ['em']},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(stored)
+
+        expect(markdown).toBe('~~a~~*b*')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {
+                _type: 'span',
+                _key: 'k1',
+                text: 'a',
+                marks: ['strike-through'],
+              },
+              {_type: 'span', _key: 'k2', text: 'b', marks: ['em']},
+            ],
+          },
+        ])
+      })
+
+      test('em after a link writes `*`', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [
+              {_type: 'link', _key: 'l1', href: 'https://example.com'},
+            ],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: ['l1']},
+              {_type: 'span', _key: 's2', text: 'b', marks: ['em']},
+              {_type: 'span', _key: 's3', text: 'c', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(stored)
+
+        expect(markdown).toBe('[a](https://example.com)*b*c')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [
+              {_type: 'link', _key: 'k1', href: 'https://example.com'},
+            ],
+            children: [
+              {_type: 'span', _key: 'k2', text: 'a', marks: ['k1']},
+              {_type: 'span', _key: 'k3', text: 'b', marks: ['em']},
+              {_type: 'span', _key: 'k4', text: 'c', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('em in a heading writes `*` intraword', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'h1',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'foo', marks: []},
+              {_type: 'span', _key: 's2', text: 'bar', marks: ['em']},
+              {_type: 'span', _key: 's3', text: 'baz', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(stored)
+
+        expect(markdown).toBe('# foo*bar*baz')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'h1',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'foo', marks: []},
+              {_type: 'span', _key: 'k2', text: 'bar', marks: ['em']},
+              {_type: 'span', _key: 'k3', text: 'baz', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('em in a list item writes `*` intraword', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            listItem: 'bullet',
+            level: 1,
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'foo', marks: []},
+              {_type: 'span', _key: 's2', text: 'bar', marks: ['em']},
+              {_type: 'span', _key: 's3', text: 'baz', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(stored)
+
+        expect(markdown).toBe('- foo*bar*baz')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            listItem: 'bullet',
+            level: 1,
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'foo', marks: []},
+              {_type: 'span', _key: 'k2', text: 'bar', marks: ['em']},
+              {_type: 'span', _key: 'k3', text: 'baz', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('each line of a hard-broken block picks its own delimiter', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'x', marks: []},
+              {_type: 'span', _key: 's2', text: 'y', marks: ['em']},
+              {_type: 'span', _key: 's3', text: '\n', marks: []},
+              {_type: 'span', _key: 's4', text: 'z', marks: ['em']},
+              {_type: 'span', _key: 's5', text: 'w', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(stored)
+
+        expect(markdown).toBe('x*y*  \n*z*w')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'x', marks: []},
+              {_type: 'span', _key: 'k2', text: 'y', marks: ['em']},
+              {_type: 'span', _key: 'k3', text: '\n', marks: []},
+              {_type: 'span', _key: 'k4', text: 'z', marks: ['em']},
+              {_type: 'span', _key: 'k5', text: 'w', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('em inside strong, both covering the same text, writes `***`', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'x', marks: []},
+              {_type: 'span', _key: 's2', text: 'y', marks: ['em', 'strong']},
+              {_type: 'span', _key: 's3', text: 'z', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(stored)
+
+        expect(markdown).toBe('x***y***z')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'x', marks: []},
+              {_type: 'span', _key: 'k2', text: 'y', marks: ['em', 'strong']},
+              {_type: 'span', _key: 'k3', text: 'z', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('em inside strong, surrounded by whitespace, keeps `**_`', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'foo ', marks: []},
+              {_type: 'span', _key: 's2', text: 'bar', marks: ['em', 'strong']},
+              {_type: 'span', _key: 's3', text: ' baz', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(stored)
+
+        expect(markdown).toBe('foo **_bar_** baz')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'foo ', marks: []},
+              {
+                _type: 'span',
+                _key: 'k2',
+                text: 'bar',
+                marks: ['strong', 'em'],
+              },
+              {_type: 'span', _key: 'k3', text: ' baz', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('em then strong, adjacent, writes `*` and `**`', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'x', marks: []},
+              {_type: 'span', _key: 's2', text: 'y', marks: ['em']},
+              {_type: 'span', _key: 's3', text: 'z', marks: ['strong']},
+              {_type: 'span', _key: 's4', text: 'w', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(stored)
+
+        expect(markdown).toBe('x*y***z**w')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'x', marks: []},
+              {_type: 'span', _key: 'k2', text: 'y', marks: ['em']},
+              {_type: 'span', _key: 'k3', text: 'z', marks: ['strong']},
+              {_type: 'span', _key: 'k4', text: 'w', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('strong then em, adjacent, writes `**` and `*`', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'x', marks: []},
+              {_type: 'span', _key: 's2', text: 'y', marks: ['strong']},
+              {_type: 'span', _key: 's3', text: 'z', marks: ['em']},
+              {_type: 'span', _key: 's4', text: 'w', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(stored)
+
+        expect(markdown).toBe('x**y***z*w')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'x', marks: []},
+              {_type: 'span', _key: 'k2', text: 'y', marks: ['strong']},
+              {_type: 'span', _key: 'k3', text: 'z', marks: ['em']},
+              {_type: 'span', _key: 'k4', text: 'w', marks: []},
+            ],
+          },
+        ])
+      })
+    })
+
+    describe('marks no delimiter can carry', () => {
+      test('strong whose text starts with punctuation, word character before it', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const onDegradation =
+          vi.fn<(report: {degradations: Array<SerializeDegradation>}) => void>()
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'x', marks: []},
+              {_type: 'span', _key: 's2', text: '.y', marks: ['strong']},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(stored, {onDegradation})
+
+        expect(markdown).toBe('x**.y**')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: 'k1', text: 'x**.y**', marks: []}],
+          },
+        ])
+        expect(onDegradation).toHaveBeenCalledTimes(1)
+      })
+
+      test('em whose text is parenthesized, word character before it', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const onDegradation =
+          vi.fn<(report: {degradations: Array<SerializeDegradation>}) => void>()
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'x', marks: []},
+              {_type: 'span', _key: 's2', text: '(y)', marks: ['em']},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(stored, {onDegradation})
+
+        // Neither spelling can be read here, so the mark keeps the `_` it
+        // has always been written with rather than churning to `*`.
+        expect(markdown).toBe('x_(y)_')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: 'k1', text: 'x_(y)_', marks: []}],
+          },
+        ])
+        expect(onDegradation).toHaveBeenCalledTimes(1)
+      })
+
+      test('punctuation-edged em with whitespace around it still round-trips, and reports nothing', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const onDegradation =
+          vi.fn<(report: {degradations: Array<SerializeDegradation>}) => void>()
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'foo ', marks: []},
+              {_type: 'span', _key: 's2', text: '(y)', marks: ['em']},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(stored, {onDegradation})
+
+        expect(markdown).toBe('foo _(y)_')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'foo ', marks: []},
+              {_type: 'span', _key: 'k2', text: '(y)', marks: ['em']},
+            ],
+          },
+        ])
+        expect(onDegradation).not.toHaveBeenCalled()
+      })
+
+      test('em whose text ends in a space, word character after it', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const onDegradation =
+          vi.fn<(report: {degradations: Array<SerializeDegradation>}) => void>()
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'x', marks: []},
+              {_type: 'span', _key: 's2', text: 'y ', marks: ['em']},
+              {_type: 'span', _key: 's3', text: 'z', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(stored, {onDegradation})
+
+        expect(markdown).toBe('x_y _z')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: 'k1', text: 'x_y _z', marks: []}],
+          },
+        ])
+        expect(onDegradation).toHaveBeenCalledTimes(1)
+      })
+
+      test('an em with no text has both delimiters in one run, which never pairs', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const onDegradation =
+          vi.fn<(report: {degradations: Array<SerializeDegradation>}) => void>()
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'x', marks: []},
+              {_type: 'span', _key: 's2', text: '', marks: ['em']},
+              {_type: 'span', _key: 's3', text: 'y', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(stored, {onDegradation})
+
+        expect(markdown).toBe('x__y')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: 'k1', text: 'x__y', marks: []}],
+          },
+        ])
+        expect(onDegradation).toHaveBeenCalledTimes(1)
+      })
+
+      test('the readable half of an em inside strong is kept, and only the strong is reported', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const onDegradation =
+          vi.fn<(report: {degradations: Array<SerializeDegradation>}) => void>()
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'x', marks: []},
+              {
+                _type: 'span',
+                _key: 's2',
+                text: '.y',
+                marks: ['em', 'strong'],
+              },
+              {_type: 'span', _key: 's3', text: 'z', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(stored, {onDegradation})
+
+        expect(markdown).toBe('x**_.y_**z')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'x**', marks: []},
+              {_type: 'span', _key: 'k2', text: '.y', marks: ['em']},
+              {_type: 'span', _key: 'k3', text: '**z', marks: []},
+            ],
+          },
+        ])
+        expect(onDegradation).toHaveBeenCalledTimes(1)
+        expect(onDegradation.mock.calls[0]![0]!.degradations).toEqual([
+          {
+            type: 'emphasis-unreadable',
+            message:
+              'Wrote the `strong` delimiters as literal text: no `*` or `_` can open or close emphasis between these characters',
+            path: [{_key: 'b1'}, 'children', {_key: 's2'}],
+            snippet: '.y',
+          },
+        ])
+      })
+
+      test('the full report for an unreadable strong', () => {
+        const onDegradation =
+          vi.fn<
+            (report: {
+              degradations: Array<SerializeDegradation>
+              message: string
+            }) => void
+          >()
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'x', marks: []},
+              {_type: 'span', _key: 's2', text: '.y', marks: ['strong']},
+            ],
+          },
+        ]
+
+        portableTextToMarkdown(stored, {onDegradation})
+
+        expect(onDegradation).toHaveBeenCalledTimes(1)
+        expect(onDegradation.mock.calls[0]![0]).toEqual({
+          degradations: [
+            {
+              type: 'emphasis-unreadable',
+              message:
+                'Wrote the `strong` delimiters as literal text: no `*` or `_` can open or close emphasis between these characters',
+              path: [{_key: 'b1'}, 'children', {_key: 's2'}],
+              snippet: '.y',
+            },
+          ],
+          message: [
+            'Portable Text could not be serialized to Markdown without loss:',
+            '- block 0: Wrote the `strong` delimiters as literal text: no `*` or `_` can open or close emphasis between these characters (".y")',
+          ].join('\n'),
+        })
+      })
+
+      test('a custom `em` renderer turns off the delimiter choice and is used as written', () => {
+        const stored: Array<PortableTextBlock> = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'foo', marks: []},
+              {_type: 'span', _key: 's2', text: 'bar', marks: ['em']},
+              {_type: 'span', _key: 's3', text: 'baz', marks: []},
+            ],
+          },
+        ]
+
+        expect(
+          portableTextToMarkdown(stored, {
+            marks: {em: ({children}) => `<i>${children}</i>`},
+          }),
+        ).toBe('foo<i>bar</i>baz')
+      })
+    })
+
     describe('strike-through', () => {
       const markdown = 'foo ~~bar~~ baz'
       const portableText = markdownToPortableText(markdown)

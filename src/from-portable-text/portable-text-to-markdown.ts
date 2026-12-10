@@ -549,5 +549,7 @@ function lostContent(
       return {type: entry.type, style: entry.style}
     case 'list-item-fallback':
       return {type: entry.type, listItem: entry.listItem}
+    case 'emphasis-unreadable':
+      return {type: entry.type, decorator: entry.decorator}
   }
 }

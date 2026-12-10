@@ -29,12 +29,24 @@ import {
 } from './list-item-first-block'
 import {DefaultHardBreakRenderer} from './renderers/hard-break'
 import {DefaultUnknownListItemRenderer} from './renderers/list-item'
-import {DefaultUnknownMarkRenderer} from './renderers/marks'
+import {
+  DefaultEmRenderer,
+  DefaultStrongRenderer,
+  DefaultUnknownMarkRenderer,
+  PlaceholderEmRenderer,
+  PlaceholderStrongRenderer,
+} from './renderers/marks'
 import {
   DefaultH1Renderer,
   DefaultH2Renderer,
   DefaultUnknownStyleRenderer,
 } from './renderers/style'
+import {
+  EM_OPEN,
+  resolveEmphasis,
+  STRONG_OPEN,
+  type EmphasisMark,
+} from './resolve-emphasis'
 import {consumeCellParagraph, tagHardBreak} from './tag-hard-break'
 import type {PortableTextRenderers, RenderNode, Serializable} from './types'
 
@@ -92,6 +104,20 @@ export const createRenderNode = (
 
   let currentTagBreak: 'heading' | 'cell' | undefined
 
+  // Both default renderers have to be in place for the delimiters to be
+  // chosen from context: a consumer's own `em` or `strong` renderer writes
+  // whatever it writes, and rewriting the other half around it would pair
+  // delimiters the two renderers never agreed on.
+  const resolvesEmphasis =
+    renderers.marks['em'] === DefaultEmRenderer &&
+    renderers.marks['strong'] === DefaultStrongRenderer
+
+  // The `em`/`strong` marks rendered into the block currently being built,
+  // in the order their opening placeholders appear in its text, or
+  // `undefined` outside such a block (and whenever the delimiters are not
+  // being chosen at all).
+  let emphasisMarks: Array<EmphasisMark> | undefined
+
   // The text block whose children are being rendered, so a mark
   // degradation can name the block that held the span: a marks-tree
   // `@span` wrapper keeps only the span's `_key`, which sibling table
@@ -117,14 +143,79 @@ export const createRenderNode = (
     assignEscapedText(tree, chunks)
 
     const enclosingTextBlock = currentTextBlock
+    const enclosingEmphasisMarks = emphasisMarks
     currentTextBlock = reportedNodeAliases.get(node) ?? node
+    emphasisMarks = resolvesEmphasis ? [] : undefined
     const rendered = tree
       .map((child, i) =>
         renderNode({node: child, isInline: true, index: i, renderNode}),
       )
       .join('')
+    const collected = emphasisMarks
     currentTextBlock = enclosingTextBlock
-    return rendered
+    emphasisMarks = enclosingEmphasisMarks
+
+    if (collected === undefined) {
+      return rendered
+    }
+
+    // The flanking rules read a line at a time, and only the default hard
+    // break puts the two sides of a `\n` on separate lines. A custom one
+    // that renders no newline (or a `<br>` in a heading or a cell) leaves
+    // them on one line, which is also what the escaper assumed.
+    const {text, unwritable} = resolveLineByLine(rendered, collected)
+    for (const mark of unwritable) {
+      reportDegradation?.({
+        type: 'emphasis-unreadable',
+        decorator: mark.markType,
+        message: serializeDegradationMessage['emphasis-unreadable'](
+          mark.markType,
+        ),
+        snippet: truncateSnippet(spanToPlainText(mark.node as never)),
+        node: mark.node,
+        owner: currentTextBlock ?? mark.node,
+      })
+    }
+    return text
+  }
+
+  /**
+   * Resolves each rendered line's delimiters against that line's own
+   * neighbors. A mark split across a hard break has a delimiter on each
+   * line and is reported once if either of them is unreadable.
+   */
+  function resolveLineByLine(
+    rendered: string,
+    marks: ReadonlyArray<EmphasisMark>,
+  ): {text: string; unwritable: Array<EmphasisMark>} {
+    const lines = rendered.split('\n')
+    if (lines.length === 1) {
+      return resolveEmphasis(rendered, marks)
+    }
+
+    // A mark's placeholders are handed to the line they sit on, and a mark
+    // spanning a break is resolved on each of those lines: an unpaired
+    // delimiter still has to be readable where it is, and CommonMark pairs
+    // it across the break the way it pairs one within a line.
+    const resolved: Array<string> = []
+    const unwritable: Array<EmphasisMark> = []
+    let consumed = 0
+    for (const line of lines) {
+      const lineMarks: Array<EmphasisMark> = []
+      for (const char of line) {
+        if (char === EM_OPEN || char === STRONG_OPEN) {
+          lineMarks.push(marks[consumed++]!)
+        }
+      }
+      const result = resolveEmphasis(line, lineMarks)
+      resolved.push(result.text)
+      for (const mark of result.unwritable) {
+        if (!unwritable.includes(mark)) {
+          unwritable.push(mark)
+        }
+      }
+    }
+    return {text: resolved.join('\n'), unwritable}
   }
 
   // Walks the tree in the same left-to-right, opaque-object-skipping order
@@ -279,11 +370,32 @@ export const createRenderNode = (
       })
     }
 
+    // Recorded before the children render, so the list runs in the order
+    // the opening placeholders appear: this mark's own opener precedes
+    // every placeholder its children produce.
+    const emphasisKind =
+      emphasisMarks === undefined || markDef
+        ? undefined
+        : span === DefaultEmRenderer
+          ? 'em'
+          : span === DefaultStrongRenderer
+            ? 'strong'
+            : undefined
+    if (emphasisKind !== undefined) {
+      emphasisMarks?.push({node, kind: emphasisKind, markType})
+    }
+
     const children = node.children.map((child, childIndex) =>
       renderNode({node: child, index: childIndex, isInline: true, renderNode}),
     )
 
-    return span({
+    return (
+      emphasisKind === 'em'
+        ? PlaceholderEmRenderer
+        : emphasisKind === 'strong'
+          ? PlaceholderStrongRenderer
+          : span
+    )({
       text: spanToPlainText(node),
       value: markDef,
       markType,

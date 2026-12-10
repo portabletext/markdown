@@ -5,6 +5,12 @@ import type {
   PortableTextSpan,
 } from '@portabletext/types'
 import {LinkifyIt} from 'linkify-it'
+import {
+  canCloseDelimiter,
+  canOpenDelimiter,
+  codePointAt,
+  codePointBefore,
+} from './flanking'
 
 /**
  * The CommonMark ASCII punctuation set. Only these characters can be
@@ -28,19 +34,6 @@ const BRACKET_BEFORE_LINK_OPEN = /\](?=[([])/g
  * starts a block.
  */
 const GFM_ALERT_MARKER = /^\[!(?:note|tip|important|warning|caution)\][ \t]*$/i
-
-/**
- * markdown-it's own emphasis-flanking rule classifies a delimiter's
- * neighbor as punctuation using Unicode's `P` (Punctuation) and `S`
- * (Symbol) categories, not just ASCII: an emoji, an em dash, or a CJK
- * character flanks a `*`/`_` run exactly like an ASCII punctuation
- * character does, so testing ASCII alone would fabricate emphasis next to
- * non-ASCII text the real reparse wouldn't create. Matched against one
- * full code point at a time (a surrogate pair for an astral character
- * like an emoji), never a lone UTF-16 code unit, which the category
- * classes never match.
- */
-const UNICODE_PUNCTUATION_OR_SYMBOL = /^(?:\p{P}|\p{S})$/u
 
 // Mirrors `md.linkify` in `markdown-to-portable-text.ts`: same default
 // schemas (http/https/ftp/'//'/mailto), the same built-in TLD list, and the
@@ -504,84 +497,6 @@ function collectInlineEdits(
   return edits
 }
 
-function isWhitespace(char: string | undefined): boolean {
-  return char === undefined || /\s/.test(char)
-}
-
-function isPunctuation(char: string | undefined): boolean {
-  return char !== undefined && UNICODE_PUNCTUATION_OR_SYMBOL.test(char)
-}
-
-/**
- * The full code point sitting immediately before `index`: two UTF-16 code
- * units for an astral character (eg an emoji) whose low surrogate lands at
- * `index - 1`, one otherwise.
- */
-function codePointBefore(text: string, index: number): string | undefined {
-  if (index <= 0) {
-    return undefined
-  }
-  if (
-    index >= 2 &&
-    isLowSurrogate(text[index - 1]) &&
-    isHighSurrogate(text[index - 2])
-  ) {
-    return text.slice(index - 2, index)
-  }
-  return text[index - 1]
-}
-
-/**
- * The full code point sitting immediately at `index`: two UTF-16 code units
- * for an astral character whose high surrogate lands at `index`, one
- * otherwise.
- */
-function codePointAt(text: string, index: number): string | undefined {
-  if (index >= text.length) {
-    return undefined
-  }
-  if (isHighSurrogate(text[index]) && isLowSurrogate(text[index + 1])) {
-    return text.slice(index, index + 2)
-  }
-  return text[index]
-}
-
-function isHighSurrogate(char: string | undefined): boolean {
-  if (char === undefined) {
-    return false
-  }
-  const code = char.charCodeAt(0)
-  return code >= 0xd800 && code <= 0xdbff
-}
-
-function isLowSurrogate(char: string | undefined): boolean {
-  if (char === undefined) {
-    return false
-  }
-  const code = char.charCodeAt(0)
-  return code >= 0xdc00 && code <= 0xdfff
-}
-
-function isLeftFlanking(
-  before: string | undefined,
-  after: string | undefined,
-): boolean {
-  if (isWhitespace(after)) {
-    return false
-  }
-  return !isPunctuation(after) || isWhitespace(before) || isPunctuation(before)
-}
-
-function isRightFlanking(
-  before: string | undefined,
-  after: string | undefined,
-): boolean {
-  if (isWhitespace(before)) {
-    return false
-  }
-  return !isPunctuation(before) || isWhitespace(after) || isPunctuation(after)
-}
-
 /**
  * Finds `*`/`_` runs CommonMark would treat as flanking delimiters, using
  * each run's true neighbors on the joined line (the start/end of the line
@@ -607,19 +522,11 @@ function collectEmphasisEdits(text: string): Array<Edit> {
 
     const before = codePointBefore(text, index)
     const after = codePointAt(text, end)
-    const leftFlanking = isLeftFlanking(before, after)
-    const rightFlanking = isRightFlanking(before, after)
 
-    const canOpen =
-      char === '_'
-        ? leftFlanking && (!rightFlanking || isPunctuation(before))
-        : leftFlanking
-    const canClose =
-      char === '_'
-        ? rightFlanking && (!leftFlanking || isPunctuation(after))
-        : rightFlanking
-
-    if (canOpen || canClose) {
+    if (
+      canOpenDelimiter(char, before, after) ||
+      canCloseDelimiter(char, before, after)
+    ) {
       for (let position = index; position < end; position++) {
         edits.push({at: position, deleteCount: 0, insert: '\\'})
       }

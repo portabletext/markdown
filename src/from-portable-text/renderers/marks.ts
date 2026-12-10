@@ -1,19 +1,48 @@
 import {uriLooksSafe} from '@portabletext/toolkit'
 import type {TypedObject} from '@portabletext/types'
 import {escapeImageAndLinkTitle} from '../../escape'
+import {EM_CLOSE, EM_OPEN, STRONG_CLOSE, STRONG_OPEN} from '../resolve-emphasis'
 import type {PortableTextMarkRenderer} from '../types'
 
 /**
+ * Writes `_children_`.
+ *
+ * Whether `_` can open and close emphasis depends on the characters
+ * around the mark, which a mark renderer never sees: `_` does not flank
+ * inside a word, so `foo_bar_baz` is literal text. When this renderer and
+ * `DefaultStrongRenderer` are both in place, the conversion emits
+ * placeholders here and picks `_` or `*` for each mark once the whole
+ * line is known (see `resolveEmphasis`), so an intraword `em` comes out
+ * as `foo*bar*baz`. Replacing either renderer turns that off and the
+ * delimiters this function writes are used as they are.
+ *
  * @public
  */
 export const DefaultEmRenderer: PortableTextMarkRenderer = ({children}) =>
   `_${children}_`
 
 /**
+ * Writes `**children**`, the only spelling of `strong` that flanks inside
+ * a word. See `DefaultEmRenderer` for how the conversion picks the
+ * delimiters around it.
+ *
  * @public
  */
 export const DefaultStrongRenderer: PortableTextMarkRenderer = ({children}) =>
   `**${children}**`
+
+/**
+ * The delimiter placeholders the conversion substitutes for the default
+ * `em` and `strong` renderers while a block's inline text is being built.
+ * Not exported from the package: a consumer's own renderer writes its own
+ * delimiters and is never rewritten.
+ */
+export const PlaceholderEmRenderer: PortableTextMarkRenderer = ({children}) =>
+  `${EM_OPEN}${children}${EM_CLOSE}`
+
+export const PlaceholderStrongRenderer: PortableTextMarkRenderer = ({
+  children,
+}) => `${STRONG_OPEN}${children}${STRONG_CLOSE}`
 
 /**
  * Renders a `code` decorator from the raw span text, bypassing the escaped
