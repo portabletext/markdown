@@ -3145,6 +3145,234 @@ describe(markdownToPortableText.name, () => {
         ])
       })
 
+      test('an empty comment after the checkbox is an empty task', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const onDegradation = vi.fn()
+
+        expect(
+          markdownToPortableText('- [ ] <!-- -->', {
+            keyGenerator,
+            onDegradation,
+          }),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: false,
+          },
+        ])
+        expect(onDegradation).not.toHaveBeenCalled()
+      })
+
+      test('an empty comment after a checked checkbox is a checked empty task', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const onDegradation = vi.fn()
+
+        expect(
+          markdownToPortableText('- [x] <!-- -->', {
+            keyGenerator,
+            onDegradation,
+          }),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+        expect(onDegradation).not.toHaveBeenCalled()
+      })
+
+      test('a comment with no whitespace in it is also an empty task', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const onDegradation = vi.fn()
+
+        expect(
+          markdownToPortableText('- [ ] <!---->', {
+            keyGenerator,
+            onDegradation,
+          }),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: false,
+          },
+        ])
+        expect(onDegradation).not.toHaveBeenCalled()
+      })
+
+      test('an empty task reads the same with `html.inline` set to `text`', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const onDegradation = vi.fn()
+
+        expect(
+          markdownToPortableText('- [x] <!-- -->', {
+            keyGenerator,
+            html: {inline: 'text'},
+            onDegradation,
+          }),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+        expect(onDegradation).not.toHaveBeenCalled()
+      })
+
+      test('an empty task reads the same with `html.inline` set to `skip`', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const onDegradation = vi.fn()
+
+        expect(
+          markdownToPortableText('- [x] <!-- -->', {
+            keyGenerator,
+            html: {inline: 'skip'},
+            onDegradation,
+          }),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+        expect(onDegradation).not.toHaveBeenCalled()
+      })
+
+      test('an empty task on a schema with no task list falls back to a bullet', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const onDegradation = vi.fn()
+
+        expect(
+          markdownToPortableText('- [x] <!-- -->', {
+            keyGenerator,
+            schema: compileSchema(defineSchema({lists: [{name: 'bullet'}]})),
+            onDegradation,
+          }),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'bullet',
+            level: 1,
+          },
+        ])
+        expect(onDegradation.mock.calls).toEqual([
+          [
+            {
+              degradations: [
+                {
+                  type: 'task-checkbox-stripped',
+                  message:
+                    'Removed the `[x]` checkbox, kept a plain list item: the schema has no `task` list',
+                  line: 1,
+                },
+              ],
+              message:
+                'Markdown could not be converted without loss:\n- line 1: Removed the `[x]` checkbox, kept a plain list item: the schema has no `task` list',
+            },
+          ],
+        ])
+      })
+
+      test('a comment carrying text after the checkbox is dropped as inline HTML, not read as an empty task', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const onDegradation = vi.fn()
+
+        expect(
+          markdownToPortableText('- [ ] <!-- note -->', {
+            keyGenerator,
+            onDegradation,
+          }),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: false,
+          },
+        ])
+        expect(onDegradation.mock.calls).toEqual([
+          [
+            {
+              degradations: [
+                {
+                  type: 'inline-html-dropped',
+                  message:
+                    'Removed inline HTML tags, kept nothing: `html.inline` is `skip` (the default)',
+                  line: 1,
+                  snippet: '<!-- note -->',
+                },
+              ],
+              message:
+                'Markdown could not be converted without loss:\n- line 1: Removed inline HTML tags, kept nothing: `html.inline` is `skip` (the default) ("<!-- note -->")',
+            },
+          ],
+        ])
+      })
+
+      test('a comment carrying text after the checkbox becomes the task text with `html.inline` set to `text`', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const onDegradation = vi.fn()
+
+        expect(
+          markdownToPortableText('- [ ] <!-- note -->', {
+            keyGenerator,
+            html: {inline: 'text'},
+            onDegradation,
+          }),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [
+              {_type: 'span', _key: 'k1', text: '<!-- note -->', marks: []},
+            ],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: false,
+          },
+        ])
+        expect(onDegradation).not.toHaveBeenCalled()
+      })
+
       test('custom task list type', () => {
         const keyGenerator = createTestKeyGenerator()
         expect(
