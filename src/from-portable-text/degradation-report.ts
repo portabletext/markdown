@@ -7,7 +7,10 @@
  * `list-item-fallback` never fires under the default configuration: the
  * default `listItem` renderer is a single function covering every kind,
  * so the event only fires behind a consumer-supplied partial `listItem`
- * map.
+ * map. `code-spans-merged` is the one type that is not about a missing
+ * renderer: two `code` spans that nothing writes between them have no
+ * Markdown form that keeps them apart, so they are written as one code
+ * span and the boundary between them is lost.
  *
  * @public
  */
@@ -16,6 +19,7 @@ export type SerializeDegradationType =
   | 'decorator-dropped'
   | 'style-fallback'
   | 'list-item-fallback'
+  | 'code-spans-merged'
 
 /**
  * Reports a single lossy conversion, in encounter order: as the walk
@@ -66,6 +70,7 @@ export type SerializeDegradationLoss =
   | {type: 'decorator-dropped'; decorator: string}
   | {type: 'style-fallback'; style: string}
   | {type: 'list-item-fallback'; listItem: string}
+  | {type: 'code-spans-merged'}
 
 /**
  * A degradation's loss and the text block that held it, for

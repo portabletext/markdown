@@ -579,5 +579,7 @@ function lostContent(
       return {type: entry.type, style: entry.style}
     case 'list-item-fallback':
       return {type: entry.type, listItem: entry.listItem}
+    case 'code-spans-merged':
+      return {type: entry.type}
   }
 }
