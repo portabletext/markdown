@@ -21,6 +21,45 @@ export function isEmptyTaskContent(content: string | undefined): boolean {
 }
 
 /**
+ * A task item that renders to nothing but a block-style marker: the reader
+ * reads `> ` or `#{1,6} ` after a checkbox as the block's style, so this is
+ * an empty task carrying one. Returns the content that keeps it empty, or
+ * `undefined` when the item has content of its own.
+ *
+ * The marker alone will not do. GitHub renders `- [x] >` as a task whose
+ * text is `>`, which is what a normal task holding that text is written as
+ * (escaped, `- [x] \>`), so the empty-task comment goes after the marker to
+ * tell the two apart. An escaped marker never matches here, and neither
+ * does a run of seven hashes, both of which stay the item's text.
+ *
+ * The whole block has to render to nothing, not just its marker line. A
+ * quoted block carries its `>` on every line, so a later line holding
+ * words is content of its own, and the comment standing in for the marker
+ * line would drop the hard break before them.
+ */
+export function emptyStyledTaskContent(
+  content: string | undefined,
+): string | undefined {
+  const [markerLine = '', ...restLines] = (content ?? '').split('\n')
+  const marker = markerLine.match(/^(>|#{1,6})[ \t]*$/)?.[1]
+
+  if (marker === undefined) {
+    return undefined
+  }
+
+  // A quoted block repeats its `>` on every line, so a later line of one
+  // is empty when nothing but that `>` is on it.
+  const restContent =
+    marker === '>'
+      ? restLines.map((line) => line.replace(/^>/, '')).join('\n')
+      : restLines.join('\n')
+
+  return isEmptyTaskContent(restContent)
+    ? `${marker} ${emptyTaskContent}`
+    : undefined
+}
+
+/**
  * @public
  */
 export const DefaultListItemRenderer: PortableTextListItemRenderer = ({
@@ -52,11 +91,13 @@ export const DefaultListItemRenderer: PortableTextListItemRenderer = ({
       `${indent}  `,
       value.style === 'blockquote',
     )
-    const content = isEmptyTaskContent(children)
-      ? emptyTaskContent
-      : isEmptyTaskContent(body?.split('\n')[0])
-        ? `${emptyTaskContent}${body}`
-        : body
+    const content =
+      emptyStyledTaskContent(children) ??
+      (isEmptyTaskContent(children)
+        ? emptyTaskContent
+        : isEmptyTaskContent(body?.split('\n')[0])
+          ? `${emptyTaskContent}${body}`
+          : body)
     return `${indent}- ${marker} ${content}`
   }
 

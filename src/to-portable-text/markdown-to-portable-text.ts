@@ -380,6 +380,25 @@ function flattenTable(
 }
 
 /**
+ * The block-style markers a GFM task list item may carry right after its
+ * checkbox, and the style each one names. GFM renders them as part of the
+ * item's text, so `portableTextToMarkdown` writes a styled task this way and
+ * escapes a normal task whose own text starts with one.
+ */
+const taskStyleNameByMarker: Record<
+  string,
+  'blockquote' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | undefined
+> = {
+  '>': 'blockquote',
+  '#': 'h1',
+  '##': 'h2',
+  '###': 'h3',
+  '####': 'h4',
+  '#####': 'h5',
+  '######': 'h6',
+}
+
+/**
  * Truncates a degradation message's snippet to keep the thrown/reported
  * message readable. Truncates on character count, not word boundaries: the
  * snippet is a diagnostic pointer back to the source, not prose. Undefined
@@ -764,6 +783,52 @@ function convertMarkdown(
     })
   }
 
+  /**
+   * Resolves the style a task list item's block-style marker names, through
+   * the same matchers the rest of the walk uses. A style the schema doesn't
+   * declare falls back to `normal` and reports `style-fallback`, exactly as
+   * a standalone blockquote or heading of that style would.
+   */
+  const resolveTaskStyle = (
+    name: 'blockquote' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6',
+    source: {line: number | undefined; snippet: string},
+  ): string => {
+    const matchers = {
+      blockquote: consolidatedOptions.block.blockquote,
+      h1: consolidatedOptions.block.h1,
+      h2: consolidatedOptions.block.h2,
+      h3: consolidatedOptions.block.h3,
+      h4: consolidatedOptions.block.h4,
+      h5: consolidatedOptions.block.h5,
+      h6: consolidatedOptions.block.h6,
+    } as const
+
+    const style = matchers[name]({
+      context: {schema: consolidatedOptions.schema},
+    })
+
+    if (style) {
+      return style
+    }
+
+    reportStyleFallback(
+      name,
+      source.line,
+      name === 'blockquote' ? undefined : source.snippet,
+    )
+
+    const normalStyle = consolidatedOptions.block.normal({
+      context: {schema: consolidatedOptions.schema},
+    })
+
+    if (!normalStyle) {
+      reportStyleFallback('normal', source.line)
+      return 'normal'
+    }
+
+    return normalStyle
+  }
+
   // Only a default matcher (`buildObjectMatcher`, `buildAnnotationMatcher`)
   // tags its return value this way; a consumer-supplied matcher's output
   // passes through untouched, since its own filtering is its own business.
@@ -909,6 +974,16 @@ function convertMarkdown(
   // The item's text (after the checkbox prefix is stripped below), for the
   // `task-checkbox-stripped` degradation message's snippet.
   const taskItemTextByListItemIndex = new Map<number, string>()
+  // The block-style marker a task carried right after its checkbox, stripped
+  // below. GFM has no syntax for a styled task, and renders `- [x] > foo` as
+  // a task whose text is `> foo`, so the markers are invisible text there and
+  // this reader gives them meaning: `> ` sets `blockquote`, `#{1,6} ` sets
+  // the matching heading. The main walk resolves the name through the same
+  // style matchers every other block goes through.
+  const taskStyleNameByListItemIndex = new Map<
+    number,
+    'blockquote' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6'
+  >()
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i]
     if (token?.type !== 'list_item_open') {
@@ -957,11 +1032,27 @@ function convertMarkdown(
     // Strip the prefix from the content and the first child text token so the
     // resulting span doesn't include the checkbox marker.
     inlineToken.content = inlineToken.content.slice(prefixLength)
-    taskItemTextByListItemIndex.set(i, inlineToken.content)
     const firstChild = inlineToken.children?.[0]
     if (firstChild && typeof firstChild.content === 'string') {
       firstChild.content = firstChild.content.slice(prefixLength)
     }
+    // A block-style marker right after the checkbox, before the empty-task
+    // comment is dropped so `- [x] > <!-- -->` is an empty quoted task and
+    // not a quoted task whose text is the comment. The inline token's
+    // `content` is the raw source, so an escaped marker still carries its
+    // backslash here (`\> foo`) and fails this match, while the child text
+    // token already holds the unescaped `> foo` that stays the item's text.
+    // Exactly one marker is consumed: the rest of `- [x] > > foo` is text.
+    const styleMatch = inlineToken.content.match(/^(>|#{1,6}) /)
+    const styleName = taskStyleNameByMarker[styleMatch?.[1] ?? '']
+    if (styleMatch && styleName) {
+      taskStyleNameByListItemIndex.set(i, styleName)
+      inlineToken.content = inlineToken.content.slice(styleMatch[0].length)
+      if (firstChild && typeof firstChild.content === 'string') {
+        firstChild.content = firstChild.content.slice(styleMatch[0].length)
+      }
+    }
+
     // An empty task is written `- [ ] <!-- -->`: GFM needs content after the
     // checkbox for the item to be a task at all, and an empty comment is the
     // shortest content GitHub renders as nothing. Drop it so the item reads
@@ -974,7 +1065,6 @@ function convertMarkdown(
     )
     if (leadingComment) {
       inlineToken.content = inlineToken.content.slice(leadingComment[0].length)
-      taskItemTextByListItemIndex.set(i, inlineToken.content)
       // The checkbox strip leaves an empty text token before the comment.
       const children = inlineToken.children ?? []
       const commentIndex = children.findIndex(
@@ -989,6 +1079,8 @@ function convertMarkdown(
         inlineToken.children = children.slice(commentIndex + 1)
       }
     }
+
+    taskItemTextByListItemIndex.set(i, inlineToken.content)
   }
 
   const portableText: Array<PortableTextBlock> = []
@@ -1033,6 +1125,14 @@ function convertMarkdown(
   // would have stamped.
   let currentBlockOpensListItem = false
   const itemOpeningHeadingBlocks = new WeakSet<PortableTextTextBlock>()
+
+  // The resolved style the open list item's block-style marker named, for
+  // the item's first text block to take instead of the style it would
+  // otherwise land on. Set at `list_item_open` (where the marker and the
+  // item's line are both at hand), consumed by whichever call opens that
+  // first block, and cleared at `list_item_close` so a later item without a
+  // marker never inherits it.
+  let pendingTaskStyle: string | null = null
 
   // Callout state
   let calloutStartIndex: number | null = null
@@ -1310,10 +1410,28 @@ function convertMarkdown(
 
   // Helpers for lists
   const listLevel = () => currentListStack.length
-  const ensureListBlock = (listItem: string, checked?: boolean) => {
+  /**
+   * Hands out the open list item's marker style once: only the item's first
+   * block takes it, a continuation paragraph in the same item resolves its
+   * style the way it always did.
+   */
+  const consumePendingTaskStyle = (): string | undefined => {
+    const style = pendingTaskStyle
+    pendingTaskStyle = null
+    return style ?? undefined
+  }
+  const ensureListBlock = (
+    listItem: string,
+    checked?: boolean,
+    taskStyle?: string,
+  ) => {
     if (!currentBlock) {
-      // Use blockquote style if inside a blockquote, otherwise use normal style
+      // A task's own block-style marker wins over the enclosing blockquote's
+      // style, the way a heading inside a quote keeps its heading style.
+      // Otherwise use the blockquote style if inside a blockquote, and the
+      // normal style if not.
       const style =
+        taskStyle ??
         currentBlockquoteStyle ??
         consolidatedOptions.block.normal({
           context: {schema: consolidatedOptions.schema},
@@ -1324,7 +1442,8 @@ function convertMarkdown(
         startBlock('normal')
       } else {
         startBlock(style, {
-          tookBlockquoteStyle: currentBlockquoteStyle !== null,
+          tookBlockquoteStyle:
+            taskStyle === undefined && currentBlockquoteStyle !== null,
         })
       }
     }
@@ -1390,8 +1509,11 @@ function convertMarkdown(
           // lands in the current list item's `content` via `pushBlock`.
           if (listContainerStack.at(-1)) {
             if (!currentBlock) {
-              // Use blockquote style if inside a blockquote, otherwise use normal style
+              // The item's own block-style marker wins, then the enclosing
+              // blockquote's style, then the normal style.
+              const taskStyle = consumePendingTaskStyle()
               const style =
+                taskStyle ??
                 currentBlockquoteStyle ??
                 consolidatedOptions.block.normal({
                   context: {schema: consolidatedOptions.schema},
@@ -1402,7 +1524,8 @@ function convertMarkdown(
               }
 
               startBlock(style ?? 'normal', {
-                tookBlockquoteStyle: currentBlockquoteStyle !== null,
+                tookBlockquoteStyle:
+                  taskStyle === undefined && currentBlockquoteStyle !== null,
                 isPlainParagraph: true,
               })
             }
@@ -1864,13 +1987,15 @@ function convertMarkdown(
                 const opensItem =
                   isTextBlock({schema: consolidatedOptions.schema}, block) &&
                   itemOpeningHeadingBlocks.has(block)
+                // The resolved style says nothing about which of the two
+                // a block is: a task's block-style marker gives the item's
+                // first paragraph a heading style (`- [x] # H`), and the
+                // flat path stamps that paragraph like any other.
                 const isStampable =
                   itemListType !== null &&
                   isTextBlock({schema: consolidatedOptions.schema}, block) &&
                   !('listItem' in block) &&
-                  (opensItem ||
-                    (!/^h[1-6]$/.test(block.style ?? '') &&
-                      plainParagraphBlocks.has(block)))
+                  (opensItem || plainParagraphBlocks.has(block))
 
                 if (!isStampable) {
                   mergeTarget = null
@@ -1913,6 +2038,18 @@ function convertMarkdown(
         if (currentBlock) {
           flushBlock()
         }
+
+        // The style a block-style marker after this item's checkbox names,
+        // for the item's first block to take. Resolved here, where the
+        // item's line is still at hand for the degradation report.
+        const taskStyleName = taskStyleNameByListItemIndex.get(tokenIndex)
+        pendingTaskStyle =
+          taskStyleName === undefined
+            ? null
+            : resolveTaskStyle(taskStyleName, {
+                line: lineOf(token),
+                snippet: taskItemTextByListItemIndex.get(tokenIndex) ?? '',
+              })
 
         // Structural path: start a new `list-item` whose `content` becomes
         // the divert target for subsequent block emissions until
@@ -1977,8 +2114,11 @@ function convertMarkdown(
             pendingFlattened.reported = true
           }
 
-          // Use blockquote style if inside a blockquote, otherwise use normal style
+          // The item's own block-style marker wins, then the enclosing
+          // blockquote's style, then the normal style.
+          const taskStyle = consumePendingTaskStyle()
           const style =
+            taskStyle ??
             currentBlockquoteStyle ??
             consolidatedOptions.block.normal({
               context: {schema: consolidatedOptions.schema},
@@ -1989,7 +2129,8 @@ function convertMarkdown(
             startBlock('normal')
           } else {
             startBlock(style, {
-              tookBlockquoteStyle: currentBlockquoteStyle !== null,
+              tookBlockquoteStyle:
+                taskStyle === undefined && currentBlockquoteStyle !== null,
             })
           }
           inListItem = true
@@ -2007,13 +2148,17 @@ function convertMarkdown(
           })
         }
 
-        ensureListBlock(listType, checked)
+        ensureListBlock(listType, checked, consumePendingTaskStyle())
         listItemStartUnopened = true
         inListItem = true
         break
       }
       case 'list_item_close': {
         const frame = listContainerStack.at(-1)
+
+        // A marker style nothing took (an item whose first block never
+        // opened) dies with its item rather than leaking into the next one.
+        pendingTaskStyle = null
 
         // Structural path: flush any current block into the item's content,
         // then push the completed item onto the frame.

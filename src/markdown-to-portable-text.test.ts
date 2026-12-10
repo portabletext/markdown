@@ -4224,6 +4224,245 @@ describe(markdownToPortableText.name, () => {
           },
         ])
       })
+
+      test('a blockquote marker after the checkbox sets the block style', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText('- [x] > foo', {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+            markDefs: [],
+            style: 'blockquote',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+      })
+
+      test('an unchecked task takes the blockquote style the same way', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText('- [ ] > foo', {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+            markDefs: [],
+            style: 'blockquote',
+            listItem: 'task',
+            level: 1,
+            checked: false,
+          },
+        ])
+      })
+
+      test('a heading marker after the checkbox sets the heading style', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText('- [x] # H', {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: 'H', marks: []}],
+            markDefs: [],
+            style: 'h1',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+      })
+
+      test('six hashes after the checkbox give `h6`', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(
+          markdownToPortableText('- [x] ###### H', {keyGenerator}),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: 'H', marks: []}],
+            markDefs: [],
+            style: 'h6',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+      })
+
+      test('an escaped quote marker stays text on a normal task', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText('- [x] \\> foo', {keyGenerator})).toEqual(
+          [
+            {
+              _type: 'block',
+              _key: 'k0',
+              children: [{_type: 'span', _key: 'k1', text: '> foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'task',
+              level: 1,
+              checked: true,
+            },
+          ],
+        )
+      })
+
+      test('an escaped hash marker stays text on a normal task', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText('- [x] \\# H', {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '# H', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+      })
+
+      test('a quote marker with no space after it stays text', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText('- [x] >foo', {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '>foo', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+      })
+
+      test('a hash with no space after it stays text', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText('- [x] #H', {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '#H', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+      })
+
+      test('a quote marker followed by the empty-task comment is an empty quoted task', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(
+          markdownToPortableText('- [x] > <!-- -->', {keyGenerator}),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'blockquote',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+      })
+
+      test('a heading marker followed by the empty-task comment is an empty heading task', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(
+          markdownToPortableText('- [x] # <!-- -->', {keyGenerator}),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'h1',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+      })
+
+      test('an empty quoted task stays empty when inline HTML is kept as text', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(
+          markdownToPortableText('- [x] > <!-- -->', {
+            keyGenerator,
+            html: {inline: 'text'},
+          }),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'blockquote',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+      })
+
+      test('a quote marker alone stays text, the way GitHub renders it', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText('- [x] >', {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '>', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+      })
+
+      test('a heading marker alone stays text, the way GitHub renders it', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText('- [x] # ', {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '#', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+      })
+
+      test('only the first quote marker is the style, the rest stays text', () => {
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText('- [x] > > foo', {keyGenerator})).toEqual(
+          [
+            {
+              _type: 'block',
+              _key: 'k0',
+              children: [{_type: 'span', _key: 'k1', text: '> foo', marks: []}],
+              markDefs: [],
+              style: 'blockquote',
+              listItem: 'task',
+              level: 1,
+              checked: true,
+            },
+          ],
+        )
+      })
     })
 
     describe('with code block', () => {
@@ -10640,6 +10879,68 @@ describe(markdownToPortableText.name, () => {
       ])
     })
 
+    test('a quoted task keeps its list fields when the matcher declines', () => {
+      const keyGenerator = createTestKeyGenerator()
+      expect(
+        markdownToPortableText('- [x] > q', {
+          keyGenerator,
+          schema: schemaWithList,
+          types: {
+            list: () => undefined,
+          },
+        }),
+      ).toEqual([
+        {
+          _key: 'k1',
+          _type: 'block',
+          children: [
+            {
+              _key: 'k2',
+              _type: 'span',
+              marks: [],
+              text: 'q',
+            },
+          ],
+          checked: true,
+          level: 1,
+          listItem: 'task',
+          markDefs: [],
+          style: 'blockquote',
+        },
+      ])
+    })
+
+    test('a heading task keeps its list fields when the matcher declines', () => {
+      const keyGenerator = createTestKeyGenerator()
+      expect(
+        markdownToPortableText('- [x] # H', {
+          keyGenerator,
+          schema: schemaWithList,
+          types: {
+            list: () => undefined,
+          },
+        }),
+      ).toEqual([
+        {
+          _key: 'k1',
+          _type: 'block',
+          children: [
+            {
+              _key: 'k2',
+              _type: 'span',
+              marks: [],
+              text: 'H',
+            },
+          ],
+          checked: true,
+          level: 1,
+          listItem: 'task',
+          markDefs: [],
+          style: 'h1',
+        },
+      ])
+    })
+
     test('without `types.list`, lists fall back to flat blocks', () => {
       const keyGenerator = createTestKeyGenerator()
       expect(
@@ -12013,6 +12314,85 @@ describe(markdownToPortableText.name, () => {
             'Removed the `[x]` checkbox, kept a plain list item: the schema has no `task` list',
           line: 1,
           snippet: 'foo',
+        },
+      ])
+    })
+
+    test('a quoted task on a schema without the `blockquote` style falls back to `normal` and reports it', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const onDegradation = vi.fn<(report: DegradationReport) => void>()
+
+      expect(
+        markdownToPortableText('- [x] > foo', {
+          keyGenerator,
+          schema: compileSchema(
+            defineSchema({
+              styles: [{name: 'normal'}],
+              lists: [{name: 'task'}],
+            }),
+          ),
+          onDegradation,
+        }),
+      ).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+          listItem: 'task',
+          level: 1,
+          checked: true,
+        },
+      ])
+
+      expect(onDegradation).toHaveBeenCalledTimes(1)
+      expect(onDegradation.mock.calls[0]![0]!.degradations).toEqual([
+        {
+          type: 'style-fallback',
+          message:
+            'Blockquote became normal paragraphs: the schema has no `blockquote` style',
+          line: 1,
+        },
+      ])
+    })
+
+    test('a heading task on a schema without the `h1` style falls back to `normal` and reports it', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const onDegradation = vi.fn<(report: DegradationReport) => void>()
+
+      expect(
+        markdownToPortableText('- [x] # H', {
+          keyGenerator,
+          schema: compileSchema(
+            defineSchema({
+              styles: [{name: 'normal'}],
+              lists: [{name: 'task'}],
+            }),
+          ),
+          onDegradation,
+        }),
+      ).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          children: [{_type: 'span', _key: 'k1', text: 'H', marks: []}],
+          markDefs: [],
+          style: 'normal',
+          listItem: 'task',
+          level: 1,
+          checked: true,
+        },
+      ])
+
+      expect(onDegradation).toHaveBeenCalledTimes(1)
+      expect(onDegradation.mock.calls[0]![0]!.degradations).toEqual([
+        {
+          type: 'style-fallback',
+          message:
+            '`#` heading became a normal paragraph: the schema has no `h1` style',
+          line: 1,
+          snippet: 'H',
         },
       ])
     })
