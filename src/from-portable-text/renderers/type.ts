@@ -541,9 +541,12 @@ export const DefaultListRenderer: PortableTextTypeRenderer<{
     // nothing, so the item stays an empty task. An item whose content merely
     // sits below the marker line (a fence, a nested list) still has content
     // and keeps the bare marker.
+    // The same holds when the promoted block's first line is only the
+    // trailing spaces of a hard break: `- [x]   \n  foo` is a bullet too.
     const markerLineFiller =
       value.kind === 'task' &&
-      nonEmptyBlocks.every((rendered) => isEmptyTaskContent(rendered.text))
+      (nonEmptyBlocks.every((rendered) => isEmptyTaskContent(rendered.text)) ||
+        (promoted !== undefined && isEmptyTaskContent(promotedFirstLine)))
         ? emptyTaskContent
         : ''
     // Trailing whitespace is trimmed from the joined head, reaching only

@@ -3475,6 +3475,56 @@ describe(markdownToPortableText.name, () => {
         expect(onDegradation).not.toHaveBeenCalled()
       })
 
+      test('a task starting with a hard break reads the same with `html.inline` set to `text`', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const onDegradation = vi.fn()
+
+        expect(
+          markdownToPortableText('- [x] <!-- -->  \n  foo', {
+            keyGenerator,
+            html: {inline: 'text'},
+            onDegradation,
+          }),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '\nfoo', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+        expect(onDegradation).not.toHaveBeenCalled()
+      })
+
+      test('a task starting with a hard break reads the same with `html.inline` set to `skip`', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const onDegradation = vi.fn()
+
+        expect(
+          markdownToPortableText('- [x] <!-- -->  \n  foo', {
+            keyGenerator,
+            html: {inline: 'skip'},
+            onDegradation,
+          }),
+        ).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '\nfoo', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+        expect(onDegradation).not.toHaveBeenCalled()
+      })
+
       test('an empty task on a schema with no task list falls back to a bullet', () => {
         const keyGenerator = createTestKeyGenerator()
         const onDegradation = vi.fn()

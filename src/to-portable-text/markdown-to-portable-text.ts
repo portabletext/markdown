@@ -942,12 +942,28 @@ function convertMarkdown(
     // checkbox for the item to be a task at all, and an empty comment is the
     // shortest content GitHub renders as nothing. Drop it so the item reads
     // back as a task with no text, whatever `html.inline` would do with it.
-    if (/^<!--\s*-->$/.test(inlineToken.content)) {
-      inlineToken.content = ''
-      taskItemTextByListItemIndex.set(i, '')
-      inlineToken.children =
-        inlineToken.children?.filter((child) => child.type !== 'html_inline') ??
-        null
+    // A task whose text starts with a hard break is written
+    // `- [ ] <!-- -->  ` for the same reason, so a comment that is followed
+    // only by a line break is dropped too.
+    const leadingComment = inlineToken.content.match(
+      /^<!--\s*-->(?=[ \t]*\n|\\\n|$)/,
+    )
+    if (leadingComment) {
+      inlineToken.content = inlineToken.content.slice(leadingComment[0].length)
+      taskItemTextByListItemIndex.set(i, inlineToken.content)
+      // The checkbox strip leaves an empty text token before the comment.
+      const children = inlineToken.children ?? []
+      const commentIndex = children.findIndex(
+        (child) => child.type === 'html_inline',
+      )
+      if (
+        commentIndex !== -1 &&
+        children
+          .slice(0, commentIndex)
+          .every((child) => child.type === 'text' && child.content === '')
+      ) {
+        inlineToken.children = children.slice(commentIndex + 1)
+      }
     }
   }
 
