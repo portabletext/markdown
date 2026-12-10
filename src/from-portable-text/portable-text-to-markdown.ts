@@ -252,14 +252,11 @@ function renderMarkdown(
           owner: object
         },
       ) => {
+        const ownerPath = findOwnerPath(entry.owner)
         const degradation: SerializeDegradation = {
           type: entry.type,
           message: entry.message,
-          path: buildSerializeDegradationPath(
-            currentBlock.block,
-            currentBlock.topSegment,
-            entry.node,
-          ),
+          path: degradationPath(entry.owner, ownerPath, entry.node),
         }
         if (entry.snippet !== undefined) {
           degradation.snippet = entry.snippet
@@ -272,11 +269,44 @@ function renderMarkdown(
           onLostContent({
             ...degradation,
             ...lostContent(entry),
-            ownerPath: findOwnerPath(entry.owner),
+            ownerPath,
           })
         }
       }
     : undefined
+
+  /**
+   * Where the degraded node sits, searched from the text block that
+   * held it rather than from the whole top-level block.
+   *
+   * The node search falls back to matching a `_key` when the node is a
+   * marks-tree span wrapper, which is a fresh object with only the
+   * original span's `_key` on it, and two cells of one table row may
+   * each hold a span carrying that key. Starting inside the owner keeps
+   * the path off the sibling that merely reuses it. With no owner to
+   * start from (a renderer rendered a copy of the block, so the copy is
+   * absent from the index) the top-level block is still the best the
+   * search can do.
+   */
+  function degradationPath(
+    owner: object,
+    ownerPath: Array<PathSegment> | undefined,
+    node: object,
+  ): Array<PathSegment> {
+    if (ownerPath === undefined) {
+      return buildSerializeDegradationPath(
+        currentBlock.block,
+        currentBlock.topSegment,
+        node,
+      )
+    }
+    const fromOwner = buildSerializeDegradationPath(
+      owner,
+      ownerPath[ownerPath.length - 1]!,
+      node,
+    )
+    return [...ownerPath.slice(0, -1), ...fromOwner]
+  }
 
   const renderNode = createRenderNode(
     renderers,

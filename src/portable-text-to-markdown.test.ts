@@ -11847,6 +11847,105 @@ describe(portableTextToMarkdown.name, () => {
       })
     })
 
+    test("a sibling table cell holding a span with the degraded span's `_key` never hijacks the path", () => {
+      const keyGenerator = createTestKeyGenerator()
+      const onDegradation =
+        vi.fn<(report: SerializeDegradationReport) => void>()
+      const tableKey = keyGenerator()
+      const rowKey = keyGenerator()
+      const firstCellKey = keyGenerator()
+      const firstBlockKey = keyGenerator()
+      const secondCellKey = keyGenerator()
+      const secondBlockKey = keyGenerator()
+      const sharedSpanKey = keyGenerator()
+      const portableText = [
+        {
+          _type: 'table',
+          _key: tableKey,
+          rows: [
+            {
+              _type: 'row',
+              _key: rowKey,
+              cells: [
+                {
+                  _type: 'cell',
+                  _key: firstCellKey,
+                  value: [
+                    {
+                      _type: 'block',
+                      _key: firstBlockKey,
+                      style: 'normal',
+                      markDefs: [],
+                      children: [
+                        {
+                          _type: 'span',
+                          _key: sharedSpanKey,
+                          text: 'foo',
+                          marks: [],
+                        },
+                      ],
+                    },
+                  ],
+                },
+                {
+                  _type: 'cell',
+                  _key: secondCellKey,
+                  value: [
+                    {
+                      _type: 'block',
+                      _key: secondBlockKey,
+                      style: 'normal',
+                      markDefs: [],
+                      children: [
+                        {
+                          _type: 'span',
+                          _key: sharedSpanKey,
+                          text: 'bar',
+                          marks: ['highlight'],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ]
+
+      const markdown = portableTextToMarkdown(portableText, {
+        onDegradation,
+      })
+
+      expect(markdown).toBe('|  |  |\n| --- | --- |\n| foo | bar |')
+      expect(onDegradation).toHaveBeenCalledTimes(1)
+      expect(onDegradation.mock.calls[0]![0]).toEqual({
+        degradations: [
+          {
+            type: 'decorator-dropped',
+            message:
+              'Removed the `highlight` decorator, kept the text: no `highlight` mark renderer',
+            path: [
+              {_key: tableKey},
+              'rows',
+              {_key: rowKey},
+              'cells',
+              {_key: secondCellKey},
+              'value',
+              {_key: secondBlockKey},
+              'children',
+              {_key: sharedSpanKey},
+            ],
+            snippet: 'bar',
+          },
+        ],
+        message: [
+          'Portable Text could not be serialized to Markdown without loss:',
+          '- block 0: Removed the `highlight` decorator, kept the text: no `highlight` mark renderer ("bar")',
+        ].join('\n'),
+      })
+    })
+
     test('grouping: the same unknown annotation across three spans in two blocks collapses into one grouped message', () => {
       const keyGenerator = createTestKeyGenerator()
       const onDegradation =
@@ -12263,6 +12362,75 @@ describe(portableTextToMarkdown.name, () => {
             message:
               'Removed the `highlight` decorator, kept the text: no `highlight` mark renderer',
             path: [{_key: blockKey}],
+            snippet: 'foo',
+          },
+        ],
+        message: [
+          'Portable Text could not be serialized to Markdown without loss:',
+          '- block 0: Removed the `highlight` decorator, kept the text: no `highlight` mark renderer ("foo")',
+        ].join('\n'),
+      })
+    })
+
+    test('a keyless span in a table cell falls back to the block that held it, not the table', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const onDegradation =
+        vi.fn<(report: SerializeDegradationReport) => void>()
+      const tableKey = keyGenerator()
+      const rowKey = keyGenerator()
+      const cellKey = keyGenerator()
+      const blockKey = keyGenerator()
+      const portableText = [
+        {
+          _type: 'table',
+          _key: tableKey,
+          rows: [
+            {
+              _type: 'row',
+              _key: rowKey,
+              cells: [
+                {
+                  _type: 'cell',
+                  _key: cellKey,
+                  value: [
+                    {
+                      _type: 'block',
+                      _key: blockKey,
+                      style: 'normal',
+                      markDefs: [],
+                      children: [
+                        {_type: 'span', text: 'foo', marks: ['highlight']},
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ]
+
+      const markdown = portableTextToMarkdown(portableText, {
+        onDegradation,
+      })
+
+      expect(markdown).toBe('|  |\n| --- |\n| foo |')
+      expect(onDegradation).toHaveBeenCalledTimes(1)
+      expect(onDegradation.mock.calls[0]![0]).toEqual({
+        degradations: [
+          {
+            type: 'decorator-dropped',
+            message:
+              'Removed the `highlight` decorator, kept the text: no `highlight` mark renderer',
+            path: [
+              {_key: tableKey},
+              'rows',
+              {_key: rowKey},
+              'cells',
+              {_key: cellKey},
+              'value',
+              {_key: blockKey},
+            ],
             snippet: 'foo',
           },
         ],
