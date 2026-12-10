@@ -2242,7 +2242,7 @@ describe(markdownToPortableText.name, () => {
           }),
         )
 
-        expect(markdown).toBe('- [x] \n\n# H')
+        expect(markdown).toBe('- [x] <!-- -->\n\n# H')
         expect(
           markdownToPortableText(markdown, {
             keyGenerator: createTestKeyGenerator(),
@@ -2251,11 +2251,12 @@ describe(markdownToPortableText.name, () => {
           {
             _type: 'block',
             _key: 'k0',
-            children: [{_type: 'span', _key: 'k1', text: '[x]', marks: []}],
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
             markDefs: [],
             style: 'normal',
-            listItem: 'bullet',
+            listItem: 'task',
             level: 1,
+            checked: true,
           },
           {
             _type: 'block',
