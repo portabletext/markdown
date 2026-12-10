@@ -22,4 +22,7 @@ export const serializeDegradationMessage = {
 
   'list-item-fallback': (listItem: string): string =>
     `Rendered the \`${listItem}\` list item as a plain bullet, kept the text: no \`${listItem}\` list-item renderer`,
+
+  'code-spans-merged': (): string =>
+    'Wrote two touching `code` spans as one, kept the text: Markdown reads touching code spans as a single span',
 } satisfies Record<SerializeDegradationType, (...args: never[]) => string>

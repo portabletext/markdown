@@ -6,6 +6,7 @@ import {
   isPortableTextToolkitTextNode,
   spanToPlainText,
   toPlainText,
+  uriLooksSafe,
   type ToolkitNestedPortableTextSpan,
   type ToolkitTextNode,
 } from '@portabletext/toolkit'
@@ -16,6 +17,12 @@ import type {
   PortableTextSpan,
   TypedObject,
 } from '@portabletext/types'
+import {
+  findTouchingCodeSpans,
+  lowerCodeMarks,
+  type MarkOutput,
+  type MarkSyntax,
+} from './code-spans'
 import {serializeDegradationMessage} from './degradation-messages'
 import {
   truncateSnippet,
@@ -29,7 +36,15 @@ import {
 } from './list-item-first-block'
 import {DefaultHardBreakRenderer} from './renderers/hard-break'
 import {DefaultUnknownListItemRenderer} from './renderers/list-item'
-import {DefaultUnknownMarkRenderer} from './renderers/marks'
+import {
+  DefaultCodeRenderer,
+  DefaultEmRenderer,
+  DefaultLinkRenderer,
+  DefaultStrikeThroughRenderer,
+  DefaultStrongRenderer,
+  DefaultUnderlineRenderer,
+  DefaultUnknownMarkRenderer,
+} from './renderers/marks'
 import {
   DefaultH1Renderer,
   DefaultH2Renderer,
@@ -52,6 +67,23 @@ type ReportDegradation = (
  * the whole line shares the heading's block-marker protection.
  */
 const HEADING_STYLES = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
+
+/**
+ * Every mark renderer the library ships that writes syntax of its own
+ * around its children, mapped to that syntax. A renderer outside this
+ * map, `code`, the link renderer and the pass-through fallback aside, is
+ * a consumer's, and what it writes cannot be known without running it.
+ *
+ * `**`, `_` and `~~` are delimiter runs GFM reads as a mark only where
+ * they flank what they wrap; `<u>` is an HTML tag, read wherever it is
+ * written.
+ */
+const LIBRARY_MARK_SYNTAX: ReadonlyMap<unknown, MarkSyntax> = new Map([
+  [DefaultEmRenderer, {opens: '_', closes: '_', flanking: true}],
+  [DefaultStrongRenderer, {opens: '**', closes: '**', flanking: true}],
+  [DefaultStrikeThroughRenderer, {opens: '~~', closes: '~~', flanking: true}],
+  [DefaultUnderlineRenderer, {opens: '<u>', closes: '</u>', flanking: false}],
+])
 
 const SETEXT_UNDERLINES = new Map([
   [DefaultH1Renderer, '==='],
@@ -83,6 +115,19 @@ export const createRenderNode = (
   // degradation reported on that copy could not be re-found in the input
   // tree by reference. The alias maps the copy back to the input node.
   const reportedNodeAliases = new WeakMap<TypedObject, TypedObject>()
+
+  // A code span that took over a touching code span's text, mapped to
+  // the whole run's text: `spanToPlainText` on the node alone would
+  // report only its own share, and moving the absorbed leaves under it
+  // would break the escaping plan keyed to them.
+  const mergedCodeSpanText = new WeakMap<
+    ToolkitNestedPortableTextSpan,
+    string
+  >()
+
+  // Code spans whose text another code span writes, so they render to
+  // nothing themselves.
+  const absorbedCodeSpans = new WeakSet<ToolkitNestedPortableTextSpan>()
 
   // Computed once per document render: a custom `hardBreak` can render to
   // something with no newline of its own (eg `() => '<br />'`), in which
@@ -118,7 +163,23 @@ export const createRenderNode = (
 
     const enclosingTextBlock = currentTextBlock
     currentTextBlock = reportedNodeAliases.get(node) ?? node
-    const rendered = tree
+    // Both transforms move and re-parent leaves, never rebuild them, so
+    // the escaping planned above (keyed by leaf identity) still lines up.
+    const children = lowerCodeMarks(tree, classifyMark)
+    for (const run of findTouchingCodeSpans(children, classifyMark)) {
+      mergedCodeSpanText.set(run.target, run.text)
+      for (const absorbed of run.absorbed) {
+        absorbedCodeSpans.add(absorbed)
+        reportDegradation?.({
+          type: 'code-spans-merged',
+          message: serializeDegradationMessage['code-spans-merged'](),
+          snippet: truncateSnippet(run.text),
+          node: absorbed,
+          owner: currentTextBlock ?? absorbed,
+        })
+      }
+    }
+    const rendered = children
       .map((child, i) =>
         renderNode({node: child, isInline: true, index: i, renderNode}),
       )
@@ -259,7 +320,46 @@ export const createRenderNode = (
     })
   }
 
+  /**
+   * What the renderer that will run for `node` writes around its
+   * children, by identity of the renderer itself. Only the library's own
+   * renderers are classified: what any other renderer writes, and
+   * whether it writes its children at all, is unknowable without running
+   * it, and running it is not an option (rendering reports degradations,
+   * and a nested code span's output would be counted before its run is
+   * settled). Probing with a placeholder would not answer the question
+   * either: a renderer that returns its `text` and one that returns its
+   * `children` are indistinguishable when both are handed the same
+   * placeholder, yet only the second leaves the code spans around it
+   * touching.
+   */
+  function classifyMark(node: ToolkitNestedPortableTextSpan): MarkOutput {
+    const renderer = renderers.marks[node.markType] ?? renderers.unknownMark
+    if (renderer === DefaultCodeRenderer) {
+      return 'code-span'
+    }
+    if (renderer === DefaultUnknownMarkRenderer) {
+      return 'nothing'
+    }
+    if (renderer === DefaultLinkRenderer) {
+      // The link renderer hands its children back unwrapped when it
+      // refuses the href, and writes `[...](...)` otherwise. Read the
+      // href exactly as that renderer reads it. A link is read wherever
+      // it is written, so its syntax needs no flanking.
+      return uriLooksSafe(
+        (node.markDef as {href?: string} | undefined)?.href || '',
+      )
+        ? {opens: '[', closes: ')', flanking: false}
+        : 'nothing'
+    }
+    return LIBRARY_MARK_SYNTAX.get(renderer) ?? 'opaque'
+  }
+
   function renderSpan(node: ToolkitNestedPortableTextSpan): string {
+    if (absorbedCodeSpans.has(node)) {
+      return ''
+    }
+
     const {markDef, markType, markKey} = node
     const resolvedMark = renderers.marks[markType]
     const span = resolvedMark || renderers.unknownMark
@@ -284,7 +384,7 @@ export const createRenderNode = (
     )
 
     return span({
-      text: spanToPlainText(node),
+      text: mergedCodeSpanText.get(node) ?? spanToPlainText(node),
       value: markDef,
       markType,
       markKey,
