@@ -997,6 +997,176 @@ describe(portableTextToMarkdown.name, () => {
       ])
     })
 
+    test('an empty quoted task item keeps its checkbox and its style', () => {
+      const markdown = portableTextToMarkdown(
+        [
+          {
+            _type: 'list',
+            _key: 'l1',
+            kind: 'task',
+            items: [
+              {
+                _type: 'list-item',
+                _key: 'li1',
+                checked: true,
+                content: [
+                  {
+                    _type: 'block',
+                    _key: 'e1',
+                    style: 'blockquote',
+                    markDefs: [],
+                    children: [
+                      {_type: 'span', _key: 'es1', text: '', marks: []},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        {types: {list: DefaultListRenderer}},
+      )
+      expect(markdown).toEqual('- [x] > <!-- -->')
+
+      const keyGenerator = createTestKeyGenerator()
+      expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'blockquote',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+          listItem: 'task',
+          level: 1,
+          checked: true,
+        },
+      ])
+    })
+
+    test('an empty h1 task item keeps its checkbox and its style', () => {
+      const markdown = portableTextToMarkdown(
+        [
+          {
+            _type: 'list',
+            _key: 'l1',
+            kind: 'task',
+            items: [
+              {
+                _type: 'list-item',
+                _key: 'li1',
+                checked: false,
+                content: [
+                  {
+                    _type: 'block',
+                    _key: 'e1',
+                    style: 'h1',
+                    markDefs: [],
+                    children: [
+                      {_type: 'span', _key: 'es1', text: '', marks: []},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        {types: {list: DefaultListRenderer}},
+      )
+      expect(markdown).toEqual('- [ ] # <!-- -->')
+
+      const keyGenerator = createTestKeyGenerator()
+      expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'h1',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+          listItem: 'task',
+          level: 1,
+          checked: false,
+        },
+      ])
+    })
+
+    test('a quoted task item whose only text is a hard break keeps its checkbox with an empty comment', () => {
+      const markdown = portableTextToMarkdown(
+        [
+          {
+            _type: 'list',
+            _key: 'l1',
+            kind: 'task',
+            items: [
+              {
+                _type: 'list-item',
+                _key: 'li1',
+                checked: true,
+                content: [
+                  {
+                    _type: 'block',
+                    _key: 'e1',
+                    style: 'blockquote',
+                    markDefs: [],
+                    children: [
+                      {_type: 'span', _key: 'es1', text: '\n', marks: []},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        {types: {list: DefaultListRenderer}},
+      )
+      expect(markdown).toEqual('- [x] > <!-- -->')
+
+      const keyGenerator = createTestKeyGenerator()
+      expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'blockquote',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+          listItem: 'task',
+          level: 1,
+          checked: true,
+        },
+      ])
+    })
+
+    test('a quoted task item whose text is a hard break followed by words keeps the break on the marker line', () => {
+      const markdown = portableTextToMarkdown(
+        [
+          {
+            _type: 'list',
+            _key: 'l1',
+            kind: 'task',
+            items: [
+              {
+                _type: 'list-item',
+                _key: 'li1',
+                checked: true,
+                content: [
+                  {
+                    _type: 'block',
+                    _key: 'e1',
+                    style: 'blockquote',
+                    markDefs: [],
+                    children: [
+                      {_type: 'span', _key: 'es1', text: '\nfoo', marks: []},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        {types: {list: DefaultListRenderer}},
+      )
+      expect(markdown).toEqual('- [x] >   \n  > foo')
+    })
+
     test('a task item whose text is a hard break followed by words keeps the break and the words', () => {
       const markdown = portableTextToMarkdown(
         [
@@ -5350,6 +5520,358 @@ describe(portableTextToMarkdown.name, () => {
         const markdown = ['- foo', '   - [x] bar'].join('\n')
         const portableText = markdownToPortableText(markdown)
         expect(portableTextToMarkdown(portableText)).toBe(markdown)
+      })
+
+      test('checked blockquote task round-trip', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+            markDefs: [],
+            style: 'blockquote',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('- [x] > foo')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual(
+          portableText,
+        )
+      })
+
+      test('unchecked blockquote task round-trip', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+            markDefs: [],
+            style: 'blockquote',
+            listItem: 'task',
+            level: 1,
+            checked: false,
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('- [ ] > foo')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual(
+          portableText,
+        )
+      })
+
+      test('a blockquote task keeps its second line in the item', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [
+              {_type: 'span', _key: 'k1', text: 'foo\nbar', marks: []},
+            ],
+            markDefs: [],
+            style: 'blockquote',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('- [x] > foo  \n  bar')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual(
+          portableText,
+        )
+      })
+
+      test('a blockquote task that starts with a hard break keeps its text in the item', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '\nfoo', marks: []}],
+            markDefs: [],
+            style: 'blockquote',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('- [x] >   \n  foo')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual(
+          portableText,
+        )
+      })
+
+      test('a blockquote task keeps an empty middle line in the item', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [
+              {_type: 'span', _key: 'k1', text: 'foo\n\nbar', marks: []},
+            ],
+            markDefs: [],
+            style: 'blockquote',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('- [x] > foo  \n  \\\n  bar')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual(
+          portableText,
+        )
+      })
+
+      test('checked h1 task round-trip', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: 'H', marks: []}],
+            markDefs: [],
+            style: 'h1',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('- [x] # H')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual(
+          portableText,
+        )
+      })
+
+      test('unchecked h2 task round-trip', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: 'H', marks: []}],
+            markDefs: [],
+            style: 'h2',
+            listItem: 'task',
+            level: 1,
+            checked: false,
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('- [ ] ## H')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual(
+          portableText,
+        )
+      })
+
+      test('a quoted task nested under a task round-trips at level 2', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+          {
+            _type: 'block',
+            _key: 'k2',
+            children: [{_type: 'span', _key: 'k3', text: 'bar', marks: []}],
+            markDefs: [],
+            style: 'blockquote',
+            listItem: 'task',
+            level: 2,
+            checked: false,
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe(['- [x] foo', '   - [ ] > bar'].join('\n'))
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual(
+          portableText,
+        )
+      })
+
+      test('an empty blockquote task round-trips', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'blockquote',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('- [x] > <!-- -->')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual(
+          portableText,
+        )
+      })
+
+      test('a blockquote task whose only text is a hard break round-trips as an empty one', () => {
+        const keyGenerator = createTestKeyGenerator()
+
+        const markdown = portableTextToMarkdown([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '\n', marks: []}],
+            markDefs: [],
+            style: 'blockquote',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+        expect(markdown).toBe('- [x] > <!-- -->')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'blockquote',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ])
+      })
+
+      test('an empty unchecked blockquote task round-trips', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'blockquote',
+            listItem: 'task',
+            level: 1,
+            checked: false,
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('- [ ] > <!-- -->')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual(
+          portableText,
+        )
+      })
+
+      test('an empty h1 task round-trips', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'h1',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('- [x] # <!-- -->')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual(
+          portableText,
+        )
+      })
+
+      test('an empty h6 task round-trips', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'h6',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('- [x] ###### <!-- -->')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual(
+          portableText,
+        )
+      })
+
+      test("a normal task whose text starts with a quote marker round-trips through the writer's escape", () => {
+        const keyGenerator = createTestKeyGenerator()
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '> foo', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('- [x] \\> foo')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual(
+          portableText,
+        )
+      })
+
+      test("a normal task whose text starts with a hash marker round-trips through the writer's escape", () => {
+        const keyGenerator = createTestKeyGenerator()
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '# H', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'task',
+            level: 1,
+            checked: true,
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('- [x] \\# H')
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual(
+          portableText,
+        )
       })
 
       test('a bullet item whose own content starts with a checkbox-shaped run after leading whitespace round-trips instead of losing it to a GFM task marker', () => {

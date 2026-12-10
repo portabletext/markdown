@@ -11,7 +11,11 @@ import {markListItemFirstBlock} from '../list-item-first-block'
 import {consumeCellParagraph, markCellParagraph} from '../tag-hard-break'
 import type {PortableTextTypeRenderer} from '../types'
 import {validateLink} from '../validate-link'
-import {emptyTaskContent, isEmptyTaskContent} from './list-item'
+import {
+  emptyStyledTaskContent,
+  emptyTaskContent,
+  isEmptyTaskContent,
+} from './list-item'
 import {wrapInCodeSpan} from './marks'
 
 /**
@@ -549,12 +553,23 @@ export const DefaultListRenderer: PortableTextTypeRenderer<{
         (promoted !== undefined && isEmptyTaskContent(promotedFirstLine)))
         ? emptyTaskContent
         : ''
+    // A promoted block that renders to nothing but its own block-style
+    // marker is an empty styled task, which needs the comment after the
+    // marker to stay one: `- [x] >` alone is a task whose text is `>`.
+    // The whole block is the question, not just its marker line: a quoted
+    // task whose text starts with a hard break renders its words on a
+    // later line, and standing the comment in for the marker line would
+    // drop the break and make those words the content's first line.
+    const emptyStyledBlock =
+      value.kind === 'task' && markerLineFiller === ''
+        ? emptyStyledTaskContent(promoted?.text)
+        : undefined
     // Trailing whitespace is trimmed from the joined head, reaching only
     // its last line: an empty item's `- ` becomes `-`, while a hard
     // break's trailing spaces on an earlier line survive.
     const head = [
-      `${marker}${markerLineFiller}${promotedFirstLine}`,
-      ...(promotedRestLines.length > 0
+      `${marker}${markerLineFiller}${emptyStyledBlock ?? promotedFirstLine}`,
+      ...(emptyStyledBlock === undefined && promotedRestLines.length > 0
         ? [indentLines(promotedRestLines.join('\n'))]
         : []),
     ]
