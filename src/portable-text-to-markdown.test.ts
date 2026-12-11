@@ -1666,6 +1666,1518 @@ describe(portableTextToMarkdown.name, () => {
         ])
       })
     })
+
+    describe('code', () => {
+      test('strike-through around a code span wraps it', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {
+                _type: 'span',
+                _key: 's1',
+                text: 'old',
+                marks: ['strike-through', 'code'],
+              },
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('~~`old`~~')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {
+                _type: 'span',
+                _key: 'k1',
+                text: 'old',
+                marks: ['strike-through', 'code'],
+              },
+            ],
+          },
+        ])
+      })
+
+      test('underline around a code span wraps it', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {
+                _type: 'span',
+                _key: 's1',
+                text: 'u',
+                marks: ['underline', 'code'],
+              },
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('<u>`u`</u>')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {
+                _type: 'span',
+                _key: 'k1',
+                text: 'u',
+                marks: ['underline', 'code'],
+              },
+            ],
+          },
+        ])
+      })
+
+      test('emphasis around a code span wraps it', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: ['em', 'code']},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('_`a`_')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'a', marks: ['em', 'code']},
+            ],
+          },
+        ])
+      })
+
+      test('strong around a code span wraps it', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: ['strong', 'code']},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('**`a`**')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'a', marks: ['strong', 'code']},
+            ],
+          },
+        ])
+      })
+
+      test('a link around a code span wraps it', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [
+              {_type: 'link', _key: 'm1', href: 'https://example.com'},
+            ],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: ['m1', 'code']},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('[`a`](https://example.com)')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [
+              {_type: 'link', _key: 'k1', href: 'https://example.com'},
+            ],
+            children: [
+              {_type: 'span', _key: 'k2', text: 'a', marks: ['k1', 'code']},
+            ],
+          },
+        ])
+      })
+
+      test('a strike-through code span between letters keeps only the code span', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: []},
+              {
+                _type: 'span',
+                _key: 's2',
+                text: 'b',
+                marks: ['strike-through', 'code'],
+              },
+              {_type: 'span', _key: 's3', text: 'c', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('a`b`c')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'a', marks: []},
+              {_type: 'span', _key: 'k2', text: 'b', marks: ['code']},
+              {_type: 'span', _key: 'k3', text: 'c', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('a strike-through code span between digits keeps only the code span', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: '1', marks: []},
+              {
+                _type: 'span',
+                _key: 's2',
+                text: 'b',
+                marks: ['strike-through', 'code'],
+              },
+              {_type: 'span', _key: 's3', text: '2', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('1`b`2')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: '1', marks: []},
+              {_type: 'span', _key: 'k2', text: 'b', marks: ['code']},
+              {_type: 'span', _key: 'k3', text: '2', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('a strike-through code span ending the block after a letter keeps only the code span', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: []},
+              {
+                _type: 'span',
+                _key: 's2',
+                text: 'b',
+                marks: ['strike-through', 'code'],
+              },
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('a`b`')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'a', marks: []},
+              {_type: 'span', _key: 'k2', text: 'b', marks: ['code']},
+            ],
+          },
+        ])
+      })
+
+      test('a strike-through code span starting the block before a letter keeps only the code span', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {
+                _type: 'span',
+                _key: 's1',
+                text: 'b',
+                marks: ['strike-through', 'code'],
+              },
+              {_type: 'span', _key: 's2', text: 'c', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('`b`c')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'b', marks: ['code']},
+              {_type: 'span', _key: 'k2', text: 'c', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('a strike-through code span after a tilde keeps only the code span', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a~', marks: []},
+              {
+                _type: 'span',
+                _key: 's2',
+                text: 'b',
+                marks: ['strike-through', 'code'],
+              },
+              {_type: 'span', _key: 's3', text: ' c', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('a~`b` c')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'a~', marks: []},
+              {_type: 'span', _key: 'k2', text: 'b', marks: ['code']},
+              {_type: 'span', _key: 'k3', text: ' c', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('a strike-through code span between spaces wraps the code span', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a ', marks: []},
+              {
+                _type: 'span',
+                _key: 's2',
+                text: 'b',
+                marks: ['strike-through', 'code'],
+              },
+              {_type: 'span', _key: 's3', text: ' c', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('a ~~`b`~~ c')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'a ', marks: []},
+              {
+                _type: 'span',
+                _key: 'k2',
+                text: 'b',
+                marks: ['strike-through', 'code'],
+              },
+              {_type: 'span', _key: 'k3', text: ' c', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('a strike-through code span between punctuation wraps the code span', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: '(', marks: []},
+              {
+                _type: 'span',
+                _key: 's2',
+                text: 'b',
+                marks: ['strike-through', 'code'],
+              },
+              {_type: 'span', _key: 's3', text: ')', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('(~~`b`~~)')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: '(', marks: []},
+              {
+                _type: 'span',
+                _key: 'k2',
+                text: 'b',
+                marks: ['strike-through', 'code'],
+              },
+              {_type: 'span', _key: 'k3', text: ')', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('a strike-through code span starting the block before a space wraps the code span', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {
+                _type: 'span',
+                _key: 's1',
+                text: 'b',
+                marks: ['strike-through', 'code'],
+              },
+              {_type: 'span', _key: 's2', text: ' c', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('~~`b`~~ c')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {
+                _type: 'span',
+                _key: 'k1',
+                text: 'b',
+                marks: ['strike-through', 'code'],
+              },
+              {_type: 'span', _key: 'k2', text: ' c', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('a strike-through code span ending the block after a space wraps the code span', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a ', marks: []},
+              {
+                _type: 'span',
+                _key: 's2',
+                text: 'b',
+                marks: ['strike-through', 'code'],
+              },
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('a ~~`b`~~')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'a ', marks: []},
+              {
+                _type: 'span',
+                _key: 'k2',
+                text: 'b',
+                marks: ['strike-through', 'code'],
+              },
+            ],
+          },
+        ])
+      })
+
+      test('an underlined code span between letters wraps the code span', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: []},
+              {
+                _type: 'span',
+                _key: 's2',
+                text: 'b',
+                marks: ['underline', 'code'],
+              },
+              {_type: 'span', _key: 's3', text: 'c', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('a<u>`b`</u>c')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'a', marks: []},
+              {
+                _type: 'span',
+                _key: 'k2',
+                text: 'b',
+                marks: ['underline', 'code'],
+              },
+              {_type: 'span', _key: 'k3', text: 'c', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('a linked code span between letters wraps the code span', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [
+              {_type: 'link', _key: 'm1', href: 'https://example.com'},
+            ],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: []},
+              {_type: 'span', _key: 's2', text: 'b', marks: ['m1', 'code']},
+              {_type: 'span', _key: 's3', text: 'c', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('a[`b`](https://example.com)c')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [
+              {_type: 'link', _key: 'k2', href: 'https://example.com'},
+            ],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'a', marks: []},
+              {_type: 'span', _key: 'k3', text: 'b', marks: ['k2', 'code']},
+              {_type: 'span', _key: 'k4', text: 'c', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('a strong code span touching a plain code span between letters writes one code span', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'x', marks: []},
+              {_type: 'span', _key: 's2', text: 'a', marks: ['strong', 'code']},
+              {_type: 'span', _key: 's3', text: 'b', marks: ['code']},
+              {_type: 'span', _key: 's4', text: 'y', marks: []},
+            ],
+          },
+        ]
+
+        const onDegradation = vi.fn()
+        const markdown = portableTextToMarkdown(portableText, {onDegradation})
+        expect(markdown).toBe('x`ab`y')
+        expect(onDegradation).not.toHaveBeenCalled()
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'x', marks: []},
+              {_type: 'span', _key: 'k2', text: 'ab', marks: ['code']},
+              {_type: 'span', _key: 'k3', text: 'y', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('an emphasized code span touching a plain code span between letters writes one code span', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'x', marks: []},
+              {_type: 'span', _key: 's2', text: 'a', marks: ['em', 'code']},
+              {_type: 'span', _key: 's3', text: 'b', marks: ['code']},
+              {_type: 'span', _key: 's4', text: 'y', marks: []},
+            ],
+          },
+        ]
+
+        const onDegradation = vi.fn()
+        const markdown = portableTextToMarkdown(portableText, {onDegradation})
+        expect(markdown).toBe('x`ab`y')
+        expect(onDegradation).not.toHaveBeenCalled()
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'x', marks: []},
+              {_type: 'span', _key: 'k2', text: 'ab', marks: ['code']},
+              {_type: 'span', _key: 'k3', text: 'y', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('an underlined code span touching a plain code span between letters stays separate', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'x', marks: []},
+              {
+                _type: 'span',
+                _key: 's2',
+                text: 'a',
+                marks: ['underline', 'code'],
+              },
+              {_type: 'span', _key: 's3', text: 'b', marks: ['code']},
+              {_type: 'span', _key: 's4', text: 'y', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('x<u>`a`</u>`b`y')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {
+                _type: 'span',
+                _key: 'k1',
+                text: 'x',
+                marks: [],
+              },
+              {
+                _type: 'span',
+                _key: 'k2',
+                text: 'a',
+                marks: ['underline', 'code'],
+              },
+              {_type: 'span', _key: 'k3', text: 'b', marks: ['code']},
+              {_type: 'span', _key: 'k4', text: 'y', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('a strong code span touching a plain code span stays separate', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: ['strong', 'code']},
+              {_type: 'span', _key: 's2', text: 'b', marks: ['code']},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('**`a`**`b`')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'a', marks: ['strong', 'code']},
+              {_type: 'span', _key: 'k2', text: 'b', marks: ['code']},
+            ],
+          },
+        ])
+      })
+
+      test('a plain code span touching a strong code span stays separate', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: ['code']},
+              {_type: 'span', _key: 's2', text: 'b', marks: ['strong', 'code']},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('`a`**`b`**')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'a', marks: ['code']},
+              {_type: 'span', _key: 'k2', text: 'b', marks: ['strong', 'code']},
+            ],
+          },
+        ])
+      })
+
+      test('a linked code span touching a plain code span stays separate', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [
+              {_type: 'link', _key: 'm1', href: 'https://example.com'},
+            ],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: ['m1', 'code']},
+              {_type: 'span', _key: 's2', text: 'b', marks: ['code']},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('[`a`](https://example.com)`b`')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [
+              {_type: 'link', _key: 'k1', href: 'https://example.com'},
+            ],
+            children: [
+              {_type: 'span', _key: 'k2', text: 'a', marks: ['k1', 'code']},
+              {_type: 'span', _key: 'k3', text: 'b', marks: ['code']},
+            ],
+          },
+        ])
+      })
+
+      test('a plain code span touching a strike-through code span stays separate', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: ['code']},
+              {
+                _type: 'span',
+                _key: 's2',
+                text: 'b',
+                marks: ['strike-through', 'code'],
+              },
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('`a`~~`b`~~')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'a', marks: ['code']},
+              {
+                _type: 'span',
+                _key: 'k2',
+                text: 'b',
+                marks: ['strike-through', 'code'],
+              },
+            ],
+          },
+        ])
+      })
+
+      test('an underlined code span touching a plain code span stays separate', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {
+                _type: 'span',
+                _key: 's1',
+                text: 'a',
+                marks: ['underline', 'code'],
+              },
+              {_type: 'span', _key: 's2', text: 'b', marks: ['code']},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('<u>`a`</u>`b`')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {
+                _type: 'span',
+                _key: 'k1',
+                text: 'a',
+                marks: ['underline', 'code'],
+              },
+              {_type: 'span', _key: 'k2', text: 'b', marks: ['code']},
+            ],
+          },
+        ])
+      })
+
+      test('a strong code span between two plain code spans stays separate on both sides', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: ['code']},
+              {_type: 'span', _key: 's2', text: 'b', marks: ['strong', 'code']},
+              {_type: 'span', _key: 's3', text: 'c', marks: ['code']},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('`a`**`b`**`c`')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'a', marks: ['code']},
+              {_type: 'span', _key: 'k2', text: 'b', marks: ['strong', 'code']},
+              {_type: 'span', _key: 'k3', text: 'c', marks: ['code']},
+            ],
+          },
+        ])
+      })
+
+      test('a code span ending in a backtick keeps its padded fence next to a strong code span', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a`', marks: ['code']},
+              {_type: 'span', _key: 's2', text: 'b', marks: ['strong', 'code']},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('`` a` ``**`b`**')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'a`', marks: ['code']},
+              {_type: 'span', _key: 'k2', text: 'b', marks: ['strong', 'code']},
+            ],
+          },
+        ])
+      })
+
+      test('touching code spans inside surrounding text stay separate', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'x ', marks: []},
+              {_type: 'span', _key: 's2', text: 'a', marks: ['strong', 'code']},
+              {_type: 'span', _key: 's3', text: 'b', marks: ['code']},
+              {_type: 'span', _key: 's4', text: ' y', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('x **`a`**`b` y')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'x ', marks: []},
+              {_type: 'span', _key: 'k2', text: 'a', marks: ['strong', 'code']},
+              {_type: 'span', _key: 'k3', text: 'b', marks: ['code']},
+              {_type: 'span', _key: 'k4', text: ' y', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test('two touching code spans carrying the same marks write as one code span', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: ['code']},
+              {_type: 'span', _key: 's2', text: 'b', marks: ['code']},
+            ],
+          },
+        ]
+
+        const onDegradation = vi.fn()
+        const markdown = portableTextToMarkdown(portableText, {onDegradation})
+        expect(markdown).toBe('`ab`')
+        expect(onDegradation).not.toHaveBeenCalled()
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'ab', marks: ['code']},
+            ],
+          },
+        ])
+      })
+
+      test('a custom `code` renderer keeps the text of every touching code span', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: ['code']},
+              {_type: 'span', _key: 's2', text: 'b', marks: ['other', 'code']},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText, {
+          marks: {
+            code: ({children}) => children,
+            other: ({children}) => children,
+          },
+        })
+        expect(markdown).toBe('ab')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: 'k1', text: 'ab', marks: []}],
+          },
+        ])
+      })
+
+      test('a custom mark renderer writing its own `text` writes that text once', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: ['code']},
+              {_type: 'span', _key: 's2', text: 'b', marks: ['other', 'code']},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText, {
+          marks: {other: ({text}) => text},
+        })
+        expect(markdown).toBe('`ab`')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'ab', marks: ['code']},
+            ],
+          },
+        ])
+      })
+
+      test('a custom mark renderer writing nothing leaves one code span, not two touching ones', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: ['code']},
+              {_type: 'span', _key: 's2', text: 'b', marks: ['omit', 'code']},
+              {_type: 'span', _key: 's3', text: 'c', marks: ['code']},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText, {
+          marks: {omit: () => ''},
+        })
+        expect(markdown).toBe('`abc`')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'abc', marks: ['code']},
+            ],
+          },
+        ])
+      })
+
+      test('an empty span carrying another mark between two code spans writes neither the mark nor a second code span', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: ['code']},
+              {_type: 'span', _key: 's2', text: '', marks: ['strong', 'code']},
+              {_type: 'span', _key: 's3', text: 'b', marks: ['code']},
+            ],
+          },
+        ]
+
+        const onDegradation = vi.fn()
+        const markdown = portableTextToMarkdown(portableText, {onDegradation})
+        expect(markdown).toBe('`ab`')
+        expect(onDegradation).not.toHaveBeenCalled()
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'ab', marks: ['code']},
+            ],
+          },
+        ])
+      })
+
+      test('an empty strike-through code span between two code spans writes neither the mark nor a second code span', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: ['code']},
+              {
+                _type: 'span',
+                _key: 's2',
+                text: '',
+                marks: ['strike-through', 'code'],
+              },
+              {_type: 'span', _key: 's3', text: 'b', marks: ['code']},
+            ],
+          },
+        ]
+
+        const onDegradation = vi.fn()
+        const markdown = portableTextToMarkdown(portableText, {onDegradation})
+        expect(markdown).toBe('`ab`')
+        expect(onDegradation).not.toHaveBeenCalled()
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'ab', marks: ['code']},
+            ],
+          },
+        ])
+      })
+
+      test('an empty underlined code span between two code spans writes neither the mark nor a second code span', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: ['code']},
+              {
+                _type: 'span',
+                _key: 's2',
+                text: '',
+                marks: ['underline', 'code'],
+              },
+              {_type: 'span', _key: 's3', text: 'b', marks: ['code']},
+            ],
+          },
+        ]
+
+        const onDegradation = vi.fn()
+        const markdown = portableTextToMarkdown(portableText, {onDegradation})
+        expect(markdown).toBe('`ab`')
+        expect(onDegradation).not.toHaveBeenCalled()
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'ab', marks: ['code']},
+            ],
+          },
+        ])
+      })
+
+      test('an empty linked code span between two code spans writes neither the link nor a second code span', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [
+              {_type: 'link', _key: 'm1', href: 'https://example.com'},
+            ],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: ['code']},
+              {_type: 'span', _key: 's2', text: '', marks: ['m1', 'code']},
+              {_type: 'span', _key: 's3', text: 'b', marks: ['code']},
+            ],
+          },
+        ]
+
+        const onDegradation = vi.fn()
+        const markdown = portableTextToMarkdown(portableText, {onDegradation})
+        expect(markdown).toBe('`ab`')
+        expect(onDegradation).not.toHaveBeenCalled()
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'ab', marks: ['code']},
+            ],
+          },
+        ])
+      })
+
+      test('an empty code span between a strong code span and a plain code span keeps them apart', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: ['strong', 'code']},
+              {_type: 'span', _key: 's2', text: '', marks: ['code']},
+              {_type: 'span', _key: 's3', text: 'b', marks: ['code']},
+            ],
+          },
+        ]
+
+        const onDegradation = vi.fn()
+        const markdown = portableTextToMarkdown(portableText, {onDegradation})
+        expect(markdown).toBe('**`a`**`b`')
+        expect(onDegradation).not.toHaveBeenCalled()
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'a', marks: ['strong', 'code']},
+              {_type: 'span', _key: 'k2', text: 'b', marks: ['code']},
+            ],
+          },
+        ])
+      })
+
+      test('an empty marked code span before a code span at the block start writes nothing of its own', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: '', marks: ['strong', 'code']},
+              {_type: 'span', _key: 's2', text: 'b', marks: ['code']},
+            ],
+          },
+        ]
+
+        const onDegradation = vi.fn()
+        const markdown = portableTextToMarkdown(portableText, {onDegradation})
+        expect(markdown).toBe('`b`')
+        expect(onDegradation).not.toHaveBeenCalled()
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: 'k1', text: 'b', marks: ['code']}],
+          },
+        ])
+      })
+
+      test('an empty marked code span after a code span at the block end writes nothing of its own', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: ['code']},
+              {_type: 'span', _key: 's2', text: '', marks: ['strong', 'code']},
+            ],
+          },
+        ]
+
+        const onDegradation = vi.fn()
+        const markdown = portableTextToMarkdown(portableText, {onDegradation})
+        expect(markdown).toBe('`a`')
+        expect(onDegradation).not.toHaveBeenCalled()
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: 'k1', text: 'a', marks: ['code']}],
+          },
+        ])
+      })
+
+      test('an empty code span after a strong code span at the block end writes no bare fence', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'x', marks: ['strong', 'code']},
+              {_type: 'span', _key: 's2', text: '', marks: ['code']},
+            ],
+          },
+        ]
+
+        const onDegradation = vi.fn()
+        const markdown = portableTextToMarkdown(portableText, {onDegradation})
+        expect(markdown).toBe('**`x`**')
+        expect(onDegradation).not.toHaveBeenCalled()
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'x', marks: ['strong', 'code']},
+            ],
+          },
+        ])
+      })
+
+      test('an empty code span before a strong code span at the block start writes no bare fence', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: '', marks: ['code']},
+              {_type: 'span', _key: 's2', text: 'x', marks: ['strong', 'code']},
+            ],
+          },
+        ]
+
+        const onDegradation = vi.fn()
+        const markdown = portableTextToMarkdown(portableText, {onDegradation})
+        expect(markdown).toBe('**`x`**')
+        expect(onDegradation).not.toHaveBeenCalled()
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'x', marks: ['strong', 'code']},
+            ],
+          },
+        ])
+      })
+
+      test('an empty marked code span between a code span and a strong code span keeps the marks of both', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a', marks: ['code']},
+              {_type: 'span', _key: 's2', text: '', marks: ['strong', 'code']},
+              {_type: 'span', _key: 's3', text: 'b', marks: ['strong', 'code']},
+            ],
+          },
+        ]
+
+        const onDegradation = vi.fn()
+        const markdown = portableTextToMarkdown(portableText, {onDegradation})
+        expect(markdown).toBe('`a`**`b`**')
+        expect(onDegradation).not.toHaveBeenCalled()
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'a', marks: ['code']},
+              {_type: 'span', _key: 'k2', text: 'b', marks: ['strong', 'code']},
+            ],
+          },
+        ])
+      })
+    })
   })
 
   describe('block renderer', () => {
@@ -13017,6 +14529,241 @@ describe(portableTextToMarkdown.name, () => {
           '- block 0: Dropped the `fancy` style, kept the text: no `fancy` block renderer ("foo")',
         ].join('\n'),
       })
+    })
+
+    test('two touching code spans the marks cannot keep apart merge into one', () => {
+      const onDegradation =
+        vi.fn<(report: SerializeDegradationReport) => void>()
+      const portableText: Array<PortableTextBlock> = [
+        {
+          _type: 'block',
+          _key: 'b1',
+          style: 'normal',
+          markDefs: [{_type: 'link', _key: 'm1', href: 'javascript:alert(1)'}],
+          children: [
+            {_type: 'span', _key: 's1', text: 'a', marks: ['code']},
+            {_type: 'span', _key: 's2', text: 'b', marks: ['m1', 'code']},
+          ],
+        },
+      ]
+
+      const markdown = portableTextToMarkdown(portableText, {onDegradation})
+
+      expect(markdown).toBe('`ab`')
+      expect(onDegradation).toHaveBeenCalledTimes(1)
+      expect(onDegradation.mock.calls[0]![0]).toEqual({
+        degradations: [
+          {
+            type: 'code-spans-merged',
+            message:
+              'Wrote two touching `code` spans as one, kept the text: Markdown reads touching code spans as a single span',
+            path: [{_key: 'b1'}, 'children', {_key: 's2'}],
+            snippet: 'ab',
+          },
+        ],
+        message: [
+          'Portable Text could not be serialized to Markdown without loss:',
+          '- block 0: Wrote two touching `code` spans as one, kept the text: Markdown reads touching code spans as a single span ("ab")',
+        ].join('\n'),
+      })
+
+      const keyGenerator = createTestKeyGenerator()
+      expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: 'ab', marks: ['code']}],
+        },
+      ])
+    })
+
+    test('an empty span carrying an unregistered decorator between two code spans reports only the decorator', () => {
+      const portableText = [
+        {
+          _type: 'block',
+          _key: 'b1',
+          style: 'normal',
+          markDefs: [],
+          children: [
+            {_type: 'span', _key: 's1', text: 'a', marks: ['code']},
+            {
+              _type: 'span',
+              _key: 's2',
+              text: '',
+              marks: ['highlight', 'code'],
+            },
+            {_type: 'span', _key: 's3', text: 'b', marks: ['code']},
+          ],
+        },
+      ]
+
+      const onDegradation =
+        vi.fn<(report: SerializeDegradationReport) => void>()
+      const markdown = portableTextToMarkdown(portableText, {onDegradation})
+
+      expect(markdown).toBe('`ab`')
+      expect(onDegradation).toHaveBeenCalledTimes(1)
+      expect(onDegradation.mock.calls[0]![0]).toEqual({
+        degradations: [
+          {
+            type: 'decorator-dropped',
+            message:
+              'Removed the `highlight` decorator, kept the text: no `highlight` mark renderer',
+            path: [{_key: 'b1'}, 'children', {_key: 's2'}],
+          },
+        ],
+        message: [
+          'Portable Text could not be serialized to Markdown without loss:',
+          '- block 0: Removed the `highlight` decorator, kept the text: no `highlight` mark renderer',
+        ].join('\n'),
+      })
+
+      const keyGenerator = createTestKeyGenerator()
+      expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: 'ab', marks: ['code']}],
+        },
+      ])
+    })
+
+    test('an empty marked code span between two code spans the marks cannot keep apart reports one merge', () => {
+      const portableText = [
+        {
+          _type: 'block',
+          _key: 'b1',
+          style: 'normal',
+          markDefs: [],
+          children: [
+            {_type: 'span', _key: 's1', text: 'a', marks: ['code']},
+            {_type: 'span', _key: 's2', text: '', marks: ['strong', 'code']},
+            {
+              _type: 'span',
+              _key: 's3',
+              text: 'b',
+              marks: ['highlight', 'code'],
+            },
+          ],
+        },
+      ]
+
+      const onDegradation =
+        vi.fn<(report: SerializeDegradationReport) => void>()
+      const markdown = portableTextToMarkdown(portableText, {onDegradation})
+
+      expect(markdown).toBe('`ab`')
+      expect(onDegradation).toHaveBeenCalledTimes(1)
+      expect(onDegradation.mock.calls[0]![0]).toEqual({
+        degradations: [
+          {
+            type: 'code-spans-merged',
+            message:
+              'Wrote two touching `code` spans as one, kept the text: Markdown reads touching code spans as a single span',
+            path: [{_key: 'b1'}, 'children', {_key: 's3'}],
+            snippet: 'ab',
+          },
+          {
+            type: 'decorator-dropped',
+            message:
+              'Removed the `highlight` decorator, kept the text: no `highlight` mark renderer',
+            path: [{_key: 'b1'}, 'children', {_key: 's3'}],
+            snippet: 'b',
+          },
+        ],
+        message: [
+          'Portable Text could not be serialized to Markdown without loss:',
+          '- block 0: Wrote two touching `code` spans as one, kept the text: Markdown reads touching code spans as a single span ("ab")',
+          '- block 0: Removed the `highlight` decorator, kept the text: no `highlight` mark renderer ("b")',
+        ].join('\n'),
+      })
+
+      const keyGenerator = createTestKeyGenerator()
+      expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: 'ab', marks: ['code']}],
+        },
+      ])
+    })
+
+    test('an unrendered decorator between two code spans merges them and reports both losses', () => {
+      const onDegradation =
+        vi.fn<(report: SerializeDegradationReport) => void>()
+      const portableText: Array<PortableTextBlock> = [
+        {
+          _type: 'block',
+          _key: 'b1',
+          style: 'normal',
+          markDefs: [],
+          children: [
+            {_type: 'span', _key: 's1', text: 'a', marks: ['code']},
+            {
+              _type: 'span',
+              _key: 's2',
+              text: 'b',
+              marks: ['highlight', 'code'],
+            },
+          ],
+        },
+      ]
+
+      const markdown = portableTextToMarkdown(portableText, {onDegradation})
+
+      expect(markdown).toBe('`ab`')
+      expect(onDegradation).toHaveBeenCalledTimes(1)
+      expect(onDegradation.mock.calls[0]![0]).toEqual({
+        degradations: [
+          {
+            type: 'code-spans-merged',
+            message:
+              'Wrote two touching `code` spans as one, kept the text: Markdown reads touching code spans as a single span',
+            path: [{_key: 'b1'}, 'children', {_key: 's2'}],
+            snippet: 'ab',
+          },
+          {
+            type: 'decorator-dropped',
+            message:
+              'Removed the `highlight` decorator, kept the text: no `highlight` mark renderer',
+            path: [{_key: 'b1'}, 'children', {_key: 's2'}],
+            snippet: 'b',
+          },
+        ],
+        message: [
+          'Portable Text could not be serialized to Markdown without loss:',
+          '- block 0: Wrote two touching `code` spans as one, kept the text: Markdown reads touching code spans as a single span ("ab")',
+          '- block 0: Removed the `highlight` decorator, kept the text: no `highlight` mark renderer ("b")',
+        ].join('\n'),
+      })
+    })
+
+    test('a strong code span touching a plain code span reports nothing', () => {
+      const onDegradation =
+        vi.fn<(report: SerializeDegradationReport) => void>()
+      const portableText: Array<PortableTextBlock> = [
+        {
+          _type: 'block',
+          _key: 'b1',
+          style: 'normal',
+          markDefs: [],
+          children: [
+            {_type: 'span', _key: 's1', text: 'a', marks: ['strong', 'code']},
+            {_type: 'span', _key: 's2', text: 'b', marks: ['code']},
+          ],
+        },
+      ]
+
+      expect(portableTextToMarkdown(portableText, {onDegradation})).toBe(
+        '**`a`**`b`',
+      )
+      expect(onDegradation).not.toHaveBeenCalled()
     })
 
     test('output is byte-identical with and without `onDegradation`, on a lossy document', () => {

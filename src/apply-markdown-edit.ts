@@ -3156,6 +3156,11 @@ function hasLostContent(
       return content.styles.has(degradation.style)
     case 'list-item-fallback':
       return content.listItems.has(degradation.listItem)
+    case 'code-spans-merged':
+      // The text is in the markdown either way: only the boundary
+      // between the two code spans is gone, and a boundary is not
+      // content an edit can carry back.
+      return true
   }
 }
 
