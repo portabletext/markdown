@@ -1,5 +1,59 @@
 # @portabletext/markdown
 
+## 2.9.8
+
+### Patch Changes
+
+- [#39](https://github.com/portabletext/markdown/pull/39) [`7929c72`](https://github.com/portabletext/markdown/commit/7929c7217138a95196a0572cfa093c9e7bf01eda) Thanks [@christianhg](https://github.com/christianhg)! - fix: point a degradation's `path` at the cell that held the offending span
+  
+  When two cells of one table row each held a span with the same `_key`, a degradation reported from the second cell carried the first cell's `path`. A degradation now addresses the span inside the cell that produced it. A keyless span, which has nothing for the conversion to address it by, now reports the path of the text block that held it instead of only the top-level block's position.
+
+- [#19](https://github.com/portabletext/markdown/pull/19) [`a834c0a`](https://github.com/portabletext/markdown/commit/a834c0a4326da244234cc9b6dec2cd8394696b2b) Thanks [@renovate](https://github.com/apps/renovate)! - fix(deps): update portabletext
+
+- [#33](https://github.com/portabletext/markdown/pull/33) [`9a562c1`](https://github.com/portabletext/markdown/commit/9a562c15dbedfda133ba8357769598ff3ccfc557) Thanks [@christianhg](https://github.com/christianhg)! - fix: write a task item with no text as `- [ ] <!-- -->` so it reads back as a task
+  
+  `portableTextToMarkdown` wrote a task item with no text as `- [x] `, which GitHub and `markdownToPortableText` both read as a plain bullet holding the text `[x]`: GFM needs whitespace and then content after the checkbox. Such a task now writes an empty HTML comment as that content, which GitHub renders as an empty task, and `markdownToPortableText` reads `- [ ] <!-- -->` and `- [x] <!-- -->` back as a task with no text, under every `html.inline` setting. A task whose text is only spaces or a single hard break counts as having no text, since GFM reads `- [x]   ` the same way it reads `- [x]`. A comment with text in it, such as `- [ ] <!-- note -->`, is unaffected.
+
+- [#30](https://github.com/portabletext/markdown/pull/30) [`e077c06`](https://github.com/portabletext/markdown/commit/e077c06d3be17487495ebc45e76792608c4e1aa5) Thanks [@christianhg](https://github.com/christianhg)! - fix: keep a list item that starts with a heading as one block
+  
+  `- # Title` was read as an empty list item followed by a heading outside the list, and written back as `- ` plus `# Title`. It is now one list item with the heading style, and it is written back as `- # Title`.
+  
+  A checkbox after the heading marker, `- # [x] Title`, is now read as heading text rather than as a task marker, the way GitHub reads it.
+  
+  A `types.list` matcher that declines now gives that item the same block as the flat path, heading style and list fields included, instead of a heading outside the list.
+
+- [#27](https://github.com/portabletext/markdown/pull/27) [`3c0718d`](https://github.com/portabletext/markdown/commit/3c0718d519c9bcc52a5958ae4829f3e795fabfc1) Thanks [@christianhg](https://github.com/christianhg)! - fix: keep a list item that starts with a quote as one block
+  
+  `markdownToPortableText` turned `- > Quoted` into an empty list item followed by a quoted one, so each round trip through `portableTextToMarkdown` added another empty `- ` line. The quote now becomes the list item itself, and converting the output again gives the same Markdown.
+
+- [#32](https://github.com/portabletext/markdown/pull/32) [`d1803cb`](https://github.com/portabletext/markdown/commit/d1803cbf117a33afa6e251daf1665217fd7b08ff) Thanks [@christianhg](https://github.com/christianhg)! - fix: keep every line of a quoted list item in the item
+  
+  A quoted list item with a line break was written with its second line at the start of the line, as `- > foo  \n> bar`. That line read back as a separate blockquote outside the list. Every line of a quoted list item is now written at the item's indentation, as `- > foo  \n  > bar`, so the item reads back unchanged. A quoted task item keeps its later lines without the `>`, as `- [x] > foo  \n  bar`, so they stay in the task's text.
+
+- [#34](https://github.com/portabletext/markdown/pull/34) [`ff4f997`](https://github.com/portabletext/markdown/commit/ff4f9974c4dbe4c3cc2632ca1552fc7040e932fc) Thanks [@christianhg](https://github.com/christianhg)! - fix: read a block-style marker after a task checkbox as the block's style
+  
+  `portableTextToMarkdown` writes a task list item with a `blockquote` or heading style as `- [x] > foo` or `- [x] # H`, but `markdownToPortableText` read those back as normal tasks whose text was `> foo` or `# H`, so the style was lost and the next write escaped the marker. The marker now sets the block's style, and a styled task round-trips.
+  
+  A styled task with no text writes its marker followed by an empty HTML comment (`- [x] > <!-- -->`, `- [x] # <!-- -->`) and reads back as an empty styled task. The comment is what tells it apart from a normal task whose text is the marker itself: GitHub renders `- [x] >` as a task whose text is `>`, so the bare marker it used to write came back as text and lost the style. A quoted task whose text starts with a hard break keeps that break instead of taking the empty-task comment in its place.
+  
+  A heading task read through a declining `types.list` matcher also keeps its `listItem`, `level` and `checked` fields, the way a quoted one already did.
+  
+  A normal task whose own text starts with a marker is unaffected: the writer escapes it (`- [x] \> foo`), and an escaped marker, or one with no space after it (`- [x] >foo`), stays text.
+
+- [#31](https://github.com/portabletext/markdown/pull/31) [`f2920d7`](https://github.com/portabletext/markdown/commit/f2920d707303aac9f76bd4d5a9d526030abda980) Thanks [@christianhg](https://github.com/christianhg)! - fix: read a task checkbox the way GitHub does
+  
+  `markdownToPortableText` read a checkbox anywhere in a list item, so `- - [x] foo` put the checkbox on the outer item, a `[x]` opening a later block in an item became that item's checkbox, and `- > [x] foo` made the item a task instead of a bullet holding a quote. A checkbox is now read only at the start of the paragraph that directly opens an item, as GitHub reads it. A list inside a quote still reads its own checkbox, so `> - [x] foo` is a task.
+  
+  The whitespace after the marker may now be a tab or any Unicode space, not just a space: `- [ ]\tfoo` and a marker followed by a nonbreaking space are both tasks. A space or a tab is dropped from the item's text as before, and any other separator is kept, so a nonbreaking space after the marker stays at the start of the task's text. Whitespace that ends the line is not a separator, so `- [x] ` and `- [x]\t` stay bullets whose text is `[x]`.
+  
+  A marker alone on an item's first line, with an indented block under it, now reads as a task holding that block: `- [x]` followed by `  - sub` is a checked task whose content is the nested list, and the same holds for a quote or a code fence. A bare `- [x]` with nothing after it, with a lazy continuation line under it, or separated from the next block by a blank line, stays a bullet whose text is `[x]`.
+  
+  A marker whose text is also a link reference label is no longer a checkbox. With `[x]: https://example.com` in the document, `- [x] foo` is a bullet whose text is the link `x` followed by ` foo`, as GitHub reads it. The label is matched case-insensitively, so `[X]: ...` does the same.
+
+- [#36](https://github.com/portabletext/markdown/pull/36) [`e24b85b`](https://github.com/portabletext/markdown/commit/e24b85b88394d2e35b370a49c9203841579593a9) Thanks [@christianhg](https://github.com/christianhg)! - fix: keep the checkbox of a task whose text starts with a hard break
+  
+  A task item whose text begins with a hard break was written as `- [x]   ` followed by the next line, which GitHub reads as a bullet holding the text `[x]`. It is now written `- [x] <!-- -->  ` so it stays a task and reads back with the break and the words after it.
+
 ## 2.9.7
 
 ### Patch Changes
