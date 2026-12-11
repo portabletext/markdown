@@ -9546,6 +9546,1674 @@ describe(portableTextToMarkdown.name, () => {
     })
   })
 
+  describe('styles inside containers', () => {
+    const blockquoteObjectDefinition = {
+      name: 'blockquote',
+      fields: [{name: 'content', type: 'array'}],
+    } as const satisfies BlockObjectDefinition
+
+    const schemaDefinition = {
+      ...defaultSchema,
+      blockObjects: [...defaultSchema.blockObjects, blockquoteObjectDefinition],
+    }
+
+    const schemas = [
+      ['block', compileSchema(defineSchema(schemaDefinition))],
+      [
+        'myBlock',
+        compileSchema(
+          defineSchema({
+            ...schemaDefinition,
+            block: {...defaultSchema.block, name: 'myBlock'},
+          }),
+        ),
+      ],
+    ] as const
+
+    const types = {blockquote: buildObjectMatcher(blockquoteObjectDefinition)}
+    const renderers = {blockquote: DefaultBlockquoteObjectRenderer}
+
+    for (const [blockName, schema] of schemas) {
+      describe(`text block named \`${blockName}\``, () => {
+        test('a heading in a callout round-trips', () => {
+          const keyGenerator = createTestKeyGenerator()
+          const markdown = portableTextToMarkdown(
+            [
+              {
+                _type: 'callout',
+                _key: keyGenerator(),
+                tone: 'note',
+                content: [
+                  textBlock(keyGenerator, blockName, 'h1', 'foo'),
+                  textBlock(keyGenerator, blockName, 'blockquote', 'bar'),
+                ],
+              },
+            ],
+            {schema},
+          )
+
+          expect(markdown).toBe('> [!NOTE]\n> # foo\n>\n> bar')
+          expect(
+            markdownToPortableText(markdown, {
+              keyGenerator: createTestKeyGenerator(),
+              schema,
+            }),
+          ).toEqual([
+            {
+              _type: 'callout',
+              _key: 'k4',
+              tone: 'note',
+              content: [
+                {
+                  _type: blockName,
+                  _key: 'k0',
+                  style: 'h1',
+                  markDefs: [],
+                  children: [
+                    {_type: 'span', _key: 'k1', text: 'foo', marks: []},
+                  ],
+                },
+                {
+                  _type: blockName,
+                  _key: 'k2',
+                  style: 'blockquote',
+                  markDefs: [],
+                  children: [
+                    {_type: 'span', _key: 'k3', text: 'bar', marks: []},
+                  ],
+                },
+              ],
+            },
+          ])
+        })
+
+        test('a heading in a blockquote round-trips', () => {
+          const keyGenerator = createTestKeyGenerator()
+          const markdown = portableTextToMarkdown(
+            [
+              {
+                _type: 'blockquote',
+                _key: keyGenerator(),
+                content: [
+                  textBlock(keyGenerator, blockName, 'h2', 'foo'),
+                  textBlock(keyGenerator, blockName, 'normal', 'bar'),
+                ],
+              },
+            ],
+            {schema, types: renderers},
+          )
+
+          expect(markdown).toBe('> ## foo\n>\n> bar')
+          expect(
+            markdownToPortableText(markdown, {
+              keyGenerator: createTestKeyGenerator(),
+              schema,
+              types,
+            }),
+          ).toEqual([
+            {
+              _type: 'blockquote',
+              _key: 'k4',
+              content: [
+                {
+                  _type: blockName,
+                  _key: 'k0',
+                  style: 'h2',
+                  markDefs: [],
+                  children: [
+                    {_type: 'span', _key: 'k1', text: 'foo', marks: []},
+                  ],
+                },
+                {
+                  _type: blockName,
+                  _key: 'k2',
+                  style: 'normal',
+                  markDefs: [],
+                  children: [
+                    {_type: 'span', _key: 'k3', text: 'bar', marks: []},
+                  ],
+                },
+              ],
+            },
+          ])
+        })
+
+        test('a heading in a blockquote in a blockquote in a blockquote round-trips', () => {
+          const keyGenerator = createTestKeyGenerator()
+          const markdown = portableTextToMarkdown(
+            [
+              {
+                _type: 'blockquote',
+                _key: keyGenerator(),
+                content: [
+                  {
+                    _type: 'blockquote',
+                    _key: keyGenerator(),
+                    content: [
+                      {
+                        _type: 'blockquote',
+                        _key: keyGenerator(),
+                        content: [
+                          textBlock(keyGenerator, blockName, 'h6', 'foo'),
+                          textBlock(keyGenerator, blockName, 'normal', 'bar'),
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+            {schema, types: renderers},
+          )
+
+          expect(markdown).toBe('> > > ###### foo\n> > >\n> > > bar')
+          expect(
+            markdownToPortableText(markdown, {
+              keyGenerator: createTestKeyGenerator(),
+              schema,
+              types,
+            }),
+          ).toEqual([
+            {
+              _type: 'blockquote',
+              _key: 'k6',
+              content: [
+                {
+                  _type: 'blockquote',
+                  _key: 'k5',
+                  content: [
+                    {
+                      _type: 'blockquote',
+                      _key: 'k4',
+                      content: [
+                        {
+                          _type: blockName,
+                          _key: 'k0',
+                          style: 'h6',
+                          markDefs: [],
+                          children: [
+                            {_type: 'span', _key: 'k1', text: 'foo', marks: []},
+                          ],
+                        },
+                        {
+                          _type: blockName,
+                          _key: 'k2',
+                          style: 'normal',
+                          markDefs: [],
+                          children: [
+                            {_type: 'span', _key: 'k3', text: 'bar', marks: []},
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ])
+        })
+
+        test('a callout in a blockquote in a blockquote round-trips', () => {
+          const keyGenerator = createTestKeyGenerator()
+          const markdown = portableTextToMarkdown(
+            [
+              {
+                _type: 'blockquote',
+                _key: keyGenerator(),
+                content: [
+                  {
+                    _type: 'blockquote',
+                    _key: keyGenerator(),
+                    content: [
+                      {
+                        _type: 'callout',
+                        _key: keyGenerator(),
+                        tone: 'tip',
+                        content: [
+                          textBlock(keyGenerator, blockName, 'h3', 'foo'),
+                          textBlock(
+                            keyGenerator,
+                            blockName,
+                            'blockquote',
+                            'bar',
+                          ),
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+            {schema, types: renderers},
+          )
+
+          expect(markdown).toBe(
+            [
+              '> > ```json:object',
+              '> > {',
+              '> >   "_type": "callout",',
+              '> >   "_key": "k2",',
+              '> >   "tone": "tip",',
+              '> >   "content": [',
+              '> >     {',
+              `> >       "_type": "${blockName}",`,
+              '> >       "_key": "k3",',
+              '> >       "style": "h3",',
+              '> >       "markDefs": [],',
+              '> >       "children": [',
+              '> >         {',
+              '> >           "_type": "span",',
+              '> >           "_key": "k4",',
+              '> >           "text": "foo",',
+              '> >           "marks": []',
+              '> >         }',
+              '> >       ]',
+              '> >     },',
+              '> >     {',
+              `> >       "_type": "${blockName}",`,
+              '> >       "_key": "k5",',
+              '> >       "style": "blockquote",',
+              '> >       "markDefs": [],',
+              '> >       "children": [',
+              '> >         {',
+              '> >           "_type": "span",',
+              '> >           "_key": "k6",',
+              '> >           "text": "bar",',
+              '> >           "marks": []',
+              '> >         }',
+              '> >       ]',
+              '> >     }',
+              '> >   ]',
+              '> > }',
+              '> > ```',
+            ].join('\n'),
+          )
+          expect(
+            markdownToPortableText(markdown, {
+              keyGenerator: createTestKeyGenerator(),
+              schema,
+              types,
+            }),
+          ).toEqual([
+            {
+              _type: 'blockquote',
+              _key: 'k1',
+              content: [
+                {
+                  _type: 'blockquote',
+                  _key: 'k0',
+                  content: [
+                    {
+                      _type: 'callout',
+                      _key: 'k2',
+                      tone: 'tip',
+                      content: [
+                        {
+                          _type: blockName,
+                          _key: 'k3',
+                          style: 'h3',
+                          markDefs: [],
+                          children: [
+                            {_type: 'span', _key: 'k4', text: 'foo', marks: []},
+                          ],
+                        },
+                        {
+                          _type: blockName,
+                          _key: 'k5',
+                          style: 'blockquote',
+                          markDefs: [],
+                          children: [
+                            {_type: 'span', _key: 'k6', text: 'bar', marks: []},
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ])
+        })
+      })
+    }
+
+    test('a heading in a callout inside an object field keeps its style', () => {
+      const keyGenerator = createTestKeyGenerator()
+
+      expect(
+        portableTextToMarkdown(
+          [
+            {
+              _type: 'aside',
+              _key: keyGenerator(),
+              body: [
+                {
+                  _type: 'callout',
+                  _key: keyGenerator(),
+                  tone: 'note',
+                  content: [
+                    textBlock(keyGenerator, 'block', 'h1', 'foo'),
+                    textBlock(keyGenerator, 'block', 'blockquote', 'bar'),
+                  ],
+                },
+              ],
+            },
+          ],
+          {
+            types: {
+              aside: ({value, renderNode}) =>
+                (value as {body: Array<TypedObject>}).body
+                  .map((node, index) =>
+                    renderNode({node, index, isInline: false, renderNode}),
+                  )
+                  .join('\n\n'),
+            },
+          },
+        ),
+      ).toBe('> [!NOTE]\n> # foo\n>\n> bar')
+    })
+
+    test('a custom style renderer runs inside a callout and a blockquote', () => {
+      const keyGenerator = createTestKeyGenerator()
+
+      expect(
+        portableTextToMarkdown(
+          [
+            {
+              _type: 'callout',
+              _key: keyGenerator(),
+              tone: 'note',
+              content: [textBlock(keyGenerator, 'block', 'fancy', 'foo')],
+            },
+            {
+              _type: 'blockquote',
+              _key: keyGenerator(),
+              content: [textBlock(keyGenerator, 'block', 'fancy', 'bar')],
+            },
+          ],
+          {
+            block: {fancy: ({children}) => `~${children}~`},
+            types: renderers,
+          },
+        ),
+      ).toBe('> [!NOTE]\n> ~foo~\n\n> ~bar~')
+    })
+
+    test('a block renderer function gets the style of callout content', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const styles: Array<string | undefined> = []
+
+      portableTextToMarkdown(
+        [
+          {
+            _type: 'callout',
+            _key: keyGenerator(),
+            tone: 'note',
+            content: [
+              textBlock(keyGenerator, 'block', 'fancy', 'foo'),
+              textBlock(keyGenerator, 'block', 'h2', 'bar'),
+              {
+                _type: 'block',
+                _key: keyGenerator(),
+                markDefs: [],
+                children: [
+                  {_type: 'span', _key: keyGenerator(), text: 'baz', marks: []},
+                ],
+              },
+            ],
+          },
+        ],
+        {
+          block: ({value, children}) => {
+            styles.push(value.style)
+            return children ?? ''
+          },
+        },
+      )
+
+      expect(styles).toEqual(['fancy', 'h2', 'normal'])
+    })
+
+    test('a heading list item in a callout keeps the plain list item', () => {
+      const keyGenerator = createTestKeyGenerator()
+
+      expect(
+        portableTextToMarkdown([
+          {
+            _type: 'callout',
+            _key: keyGenerator(),
+            tone: 'note',
+            content: [
+              {
+                ...textBlock(keyGenerator, 'block', 'h1', 'foo'),
+                listItem: 'task',
+                level: 1,
+                checked: true,
+              },
+            ],
+          },
+        ]),
+      ).toBe('> [!NOTE]\n> - [x] foo')
+    })
+
+    test('a multi-line heading in a callout keeps its style and its text in one block', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const markdown = portableTextToMarkdown([
+        {
+          _type: 'callout',
+          _key: keyGenerator(),
+          tone: 'note',
+          content: [textBlock(keyGenerator, 'block', 'h1', 'foo\nbar')],
+        },
+      ])
+
+      expect(markdown).toBe('> [!NOTE]\n> # foo<br>bar')
+      expect(
+        markdownToPortableText(markdown, {
+          keyGenerator: createTestKeyGenerator(),
+        }),
+      ).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k2',
+          tone: 'note',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k0',
+              style: 'h1',
+              markDefs: [],
+              children: [
+                {_type: 'span', _key: 'k1', text: 'foo\nbar', marks: []},
+              ],
+            },
+          ],
+        },
+      ])
+    })
+
+    test('a heading with a carriage return in a blockquote stays inside it', () => {
+      const keyGenerator = createTestKeyGenerator()
+
+      expect(
+        portableTextToMarkdown(
+          [
+            {
+              _type: 'callout',
+              _key: keyGenerator(),
+              tone: 'note',
+              content: [textBlock(keyGenerator, 'block', 'h1', 'foo\rbar')],
+            },
+            {
+              _type: 'blockquote',
+              _key: keyGenerator(),
+              content: [textBlock(keyGenerator, 'block', 'h1', 'baz\rqux')],
+            },
+          ],
+          {types: renderers},
+        ),
+      ).toBe('> [!NOTE]\n> foo\rbar\n\n> baz\rqux')
+    })
+
+    test('a heading with a line break in a link title or image text in a blockquote keeps the plain paragraph', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const linkKey = keyGenerator()
+
+      expect(
+        portableTextToMarkdown(
+          [
+            {
+              _type: 'callout',
+              _key: keyGenerator(),
+              tone: 'note',
+              content: [
+                {
+                  _type: 'block',
+                  _key: keyGenerator(),
+                  style: 'h1',
+                  markDefs: [
+                    {
+                      _type: 'link',
+                      _key: linkKey,
+                      href: 'https://example.com',
+                      title: 'foo\nbar',
+                    },
+                  ],
+                  children: [
+                    {
+                      _type: 'span',
+                      _key: keyGenerator(),
+                      text: 'baz',
+                      marks: [linkKey],
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              _type: 'blockquote',
+              _key: keyGenerator(),
+              content: [
+                {
+                  _type: 'block',
+                  _key: keyGenerator(),
+                  style: 'h1',
+                  markDefs: [],
+                  children: [
+                    {
+                      _type: 'span',
+                      _key: keyGenerator(),
+                      text: 'qux ',
+                      marks: [],
+                    },
+                    {
+                      _type: 'image',
+                      _key: keyGenerator(),
+                      src: 'https://example.com/foo.png',
+                      alt: 'foo\nbar',
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+          {types: renderers},
+        ),
+      ).toBe(
+        [
+          '> [!NOTE]',
+          '> [baz](https://example.com "foo',
+          '> bar")',
+          '',
+          '> qux ![foo',
+          '> bar](https://example.com/foo.png)',
+        ].join('\n'),
+      )
+    })
+
+    test('a heading in a callout keeps its style when an unused link markDef holds a line break in its title', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const markdown = portableTextToMarkdown([
+        {
+          _type: 'callout',
+          _key: keyGenerator(),
+          tone: 'note',
+          content: [
+            {
+              _type: 'block',
+              _key: keyGenerator(),
+              style: 'h2',
+              markDefs: [
+                {
+                  _type: 'link',
+                  _key: keyGenerator(),
+                  href: 'https://example.com',
+                  title: 'a\nb',
+                },
+              ],
+              children: [
+                {_type: 'span', _key: keyGenerator(), text: 'Hello', marks: []},
+              ],
+            },
+          ],
+        },
+      ])
+
+      expect(markdown).toBe('> [!NOTE]\n> ## Hello')
+      expect(
+        markdownToPortableText(markdown, {
+          keyGenerator: createTestKeyGenerator(),
+        }),
+      ).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k2',
+          tone: 'note',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k0',
+              style: 'h2',
+              markDefs: [],
+              children: [{_type: 'span', _key: 'k1', text: 'Hello', marks: []}],
+            },
+          ],
+        },
+      ])
+    })
+
+    test('a heading in a callout holding a multi-line inline `html` keeps its text in one block', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const markdown = portableTextToMarkdown([
+        {
+          _type: 'callout',
+          _key: keyGenerator(),
+          tone: 'note',
+          content: [
+            {
+              _type: 'block',
+              _key: keyGenerator(),
+              style: 'h2',
+              markDefs: [],
+              children: [
+                {_type: 'span', _key: keyGenerator(), text: 'a ', marks: []},
+                {
+                  _type: 'html',
+                  _key: keyGenerator(),
+                  html: '<em>x\ny</em>',
+                },
+                {_type: 'span', _key: keyGenerator(), text: ' z', marks: []},
+              ],
+            },
+          ],
+        },
+      ])
+
+      expect(markdown).toBe('> [!NOTE]\n> a <em>x\n> y</em> z')
+      expect(
+        markdownToPortableText(markdown, {
+          keyGenerator: createTestKeyGenerator(),
+        }),
+      ).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k2',
+          tone: 'note',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k0',
+              style: 'blockquote',
+              markDefs: [],
+              children: [
+                {_type: 'span', _key: 'k1', text: 'a x y z', marks: []},
+              ],
+            },
+          ],
+        },
+      ])
+    })
+
+    test('a heading in a callout whose only child is a non-image object keeps its style', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const markdown = portableTextToMarkdown([
+        {
+          _type: 'callout',
+          _key: keyGenerator(),
+          tone: 'note',
+          content: [
+            {
+              _type: 'block',
+              _key: keyGenerator(),
+              style: 'h2',
+              markDefs: [],
+              children: [{_type: 'widget', _key: keyGenerator(), src: 'a.png'}],
+            },
+          ],
+        },
+      ])
+
+      expect(markdown).toBe(
+        '> [!NOTE]\n> ## json:object`{"_type":"widget","_key":"k2","src":"a.png"}`',
+      )
+      expect(
+        markdownToPortableText(markdown, {
+          keyGenerator: createTestKeyGenerator(),
+        }),
+      ).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k1',
+          tone: 'note',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k0',
+              style: 'h2',
+              markDefs: [],
+              children: [{_type: 'widget', _key: 'k2', src: 'a.png'}],
+            },
+          ],
+        },
+      ])
+    })
+
+    test('a whitespace-only heading in a callout leaves the callout intact', () => {
+      const keyGenerator = createTestKeyGenerator()
+
+      expect(
+        portableTextToMarkdown([
+          {
+            _type: 'callout',
+            _key: keyGenerator(),
+            tone: 'note',
+            content: [
+              textBlock(keyGenerator, 'block', 'h1', ' '),
+              textBlock(keyGenerator, 'block', 'blockquote', 'foo'),
+            ],
+          },
+        ]),
+      ).toBe('> [!NOTE]\n> foo')
+    })
+
+    test('a block style renderer gets the `normal` style for content without a style', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const styles: Array<string | undefined> = []
+
+      portableTextToMarkdown(
+        [
+          {
+            _type: 'callout',
+            _key: keyGenerator(),
+            tone: 'note',
+            content: [
+              {
+                _type: 'block',
+                _key: keyGenerator(),
+                markDefs: [],
+                children: [
+                  {_type: 'span', _key: keyGenerator(), text: 'foo', marks: []},
+                ],
+              },
+            ],
+          },
+        ],
+        {
+          block: {
+            normal: ({value, children}) => {
+              styles.push(value.style)
+              return children ?? ''
+            },
+          },
+        },
+      )
+
+      expect(styles).toEqual(['normal'])
+    })
+
+    test('a style with no renderer in a callout is reported', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const onDegradation = vi.fn()
+
+      expect(
+        portableTextToMarkdown(
+          [
+            {
+              _type: 'callout',
+              _key: keyGenerator(),
+              tone: 'note',
+              content: [textBlock(keyGenerator, 'block', 'fancy', 'foo')],
+            },
+          ],
+          {onDegradation},
+        ),
+      ).toBe('> [!NOTE]\n> foo')
+      expect(onDegradation.mock.calls).toEqual([
+        [
+          {
+            degradations: [
+              {
+                type: 'style-fallback',
+                message:
+                  'Dropped the `fancy` style, kept the text: no `fancy` block renderer',
+                path: [{_key: 'k0'}, 'content', {_key: 'k1'}],
+                snippet: 'foo',
+              },
+            ],
+            message: [
+              'Portable Text could not be serialized to Markdown without loss:',
+              '- block 0: Dropped the `fancy` style, kept the text: no `fancy` block renderer ("foo")',
+            ].join('\n'),
+          },
+        ],
+      ])
+    })
+
+    test('a heading in a callout keeps its style when an unwritten field holds a line break', () => {
+      const keyGenerator = createTestKeyGenerator()
+
+      expect(
+        portableTextToMarkdown([
+          {
+            _type: 'callout',
+            _key: keyGenerator(),
+            tone: 'note',
+            content: [
+              {
+                _type: 'block',
+                _key: keyGenerator(),
+                style: 'h2',
+                metadata: 'a\nb',
+                markDefs: [],
+                children: [
+                  {_type: 'span', _key: keyGenerator(), text: 'foo', marks: []},
+                ],
+              },
+            ],
+          },
+        ]),
+      ).toBe('> [!NOTE]\n> ## foo')
+    })
+
+    test('a custom style renderer runs on a block whose unwritten field holds a line break', () => {
+      const keyGenerator = createTestKeyGenerator()
+
+      expect(
+        portableTextToMarkdown(
+          [
+            {
+              _type: 'callout',
+              _key: keyGenerator(),
+              tone: 'note',
+              content: [
+                {
+                  _type: 'block',
+                  _key: keyGenerator(),
+                  style: 'fancy',
+                  metadata: 'a\nb',
+                  markDefs: [],
+                  children: [
+                    {
+                      _type: 'span',
+                      _key: keyGenerator(),
+                      text: 'foo',
+                      marks: [],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+          {block: {fancy: ({children}) => `~${children}~`}},
+        ),
+      ).toBe('> [!NOTE]\n> ~foo~')
+    })
+
+    test('a heading in a callout whose only child is an inline image keeps the plain paragraph', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const markdown = portableTextToMarkdown([
+        {
+          _type: 'callout',
+          _key: keyGenerator(),
+          tone: 'note',
+          content: [
+            {
+              _type: 'block',
+              _key: keyGenerator(),
+              style: 'h2',
+              markDefs: [],
+              children: [
+                {
+                  _type: 'image',
+                  _key: keyGenerator(),
+                  src: 'https://example.com/a.png',
+                  alt: 'a',
+                },
+              ],
+            },
+          ],
+        },
+      ])
+
+      expect(markdown).toBe('> [!NOTE]\n> ![a](https://example.com/a.png)')
+      expect(
+        markdownToPortableText(markdown, {
+          keyGenerator: createTestKeyGenerator(),
+        }),
+      ).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k2',
+          tone: 'note',
+          content: [
+            {
+              _type: 'image',
+              _key: 'k1',
+              src: 'https://example.com/a.png',
+              alt: 'a',
+            },
+          ],
+        },
+      ])
+    })
+
+    test('a heading in a callout holding an inline image beside text keeps its style', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const markdown = portableTextToMarkdown([
+        {
+          _type: 'callout',
+          _key: keyGenerator(),
+          tone: 'note',
+          content: [
+            {
+              _type: 'block',
+              _key: keyGenerator(),
+              style: 'h2',
+              markDefs: [],
+              children: [
+                {_type: 'span', _key: keyGenerator(), text: 'foo ', marks: []},
+                {
+                  _type: 'image',
+                  _key: keyGenerator(),
+                  src: 'https://example.com/a.png',
+                  alt: 'a',
+                },
+              ],
+            },
+          ],
+        },
+      ])
+
+      expect(markdown).toBe(
+        '> [!NOTE]\n> ## foo ![a](https://example.com/a.png)',
+      )
+      expect(
+        markdownToPortableText(markdown, {
+          keyGenerator: createTestKeyGenerator(),
+        }),
+      ).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k3',
+          tone: 'note',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k0',
+              style: 'h2',
+              markDefs: [],
+              children: [
+                {_type: 'span', _key: 'k1', text: 'foo ', marks: []},
+                {
+                  _type: 'image',
+                  _key: 'k2',
+                  src: 'https://example.com/a.png',
+                  alt: 'a',
+                },
+              ],
+            },
+          ],
+        },
+      ])
+    })
+
+    test('a heading in a callout holding two inline images keeps its style', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const markdown = portableTextToMarkdown([
+        {
+          _type: 'callout',
+          _key: keyGenerator(),
+          tone: 'note',
+          content: [
+            {
+              _type: 'block',
+              _key: keyGenerator(),
+              style: 'h2',
+              markDefs: [],
+              children: [
+                {
+                  _type: 'image',
+                  _key: keyGenerator(),
+                  src: 'https://example.com/a.png',
+                  alt: 'a',
+                },
+                {
+                  _type: 'image',
+                  _key: keyGenerator(),
+                  src: 'https://example.com/b.png',
+                  alt: 'b',
+                },
+              ],
+            },
+          ],
+        },
+      ])
+
+      expect(markdown).toBe(
+        '> [!NOTE]\n> ## ![a](https://example.com/a.png)![b](https://example.com/b.png)',
+      )
+      expect(
+        markdownToPortableText(markdown, {
+          keyGenerator: createTestKeyGenerator(),
+        }),
+      ).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k3',
+          tone: 'note',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k0',
+              style: 'h2',
+              markDefs: [],
+              children: [
+                {
+                  _type: 'image',
+                  _key: 'k1',
+                  src: 'https://example.com/a.png',
+                  alt: 'a',
+                },
+                {
+                  _type: 'image',
+                  _key: 'k2',
+                  src: 'https://example.com/b.png',
+                  alt: 'b',
+                },
+              ],
+            },
+          ],
+        },
+      ])
+    })
+
+    function textBlock(
+      keyGenerator: () => string,
+      _type: string,
+      style: string,
+      text: string,
+    ) {
+      return {
+        _type,
+        _key: keyGenerator(),
+        style,
+        markDefs: [],
+        children: [{_type: 'span', _key: keyGenerator(), text, marks: []}],
+      }
+    }
+  })
+
+  describe('a callout below the top level', () => {
+    const blockquoteObjectDefinition = {
+      name: 'blockquote',
+      fields: [{name: 'content', type: 'array'}],
+    } as const satisfies BlockObjectDefinition
+
+    const listObjectDefinition = {
+      name: 'list',
+      fields: [{name: 'items', type: 'array'}],
+    } as const satisfies BlockObjectDefinition
+
+    const schema = compileSchema(
+      defineSchema({
+        ...defaultSchema,
+        blockObjects: [
+          ...defaultSchema.blockObjects,
+          blockquoteObjectDefinition,
+          listObjectDefinition,
+        ],
+      }),
+    )
+
+    const types = {
+      blockquote: buildObjectMatcher(blockquoteObjectDefinition),
+      list: buildObjectMatcher(listObjectDefinition),
+    }
+    const renderers = {
+      blockquote: DefaultBlockquoteObjectRenderer,
+      list: DefaultListRenderer,
+    }
+
+    test('a callout in a callout round-trips', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const markdown = portableTextToMarkdown([
+        {
+          _type: 'callout',
+          _key: keyGenerator(),
+          tone: 'note',
+          content: [
+            {
+              _type: 'callout',
+              _key: keyGenerator(),
+              tone: 'tip',
+              content: [
+                {
+                  _type: 'block',
+                  _key: keyGenerator(),
+                  style: 'h1',
+                  markDefs: [],
+                  children: [
+                    {
+                      _type: 'span',
+                      _key: keyGenerator(),
+                      text: 'foo',
+                      marks: [],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ])
+
+      expect(markdown).toBe(
+        [
+          '> [!NOTE]',
+          '> ```json:object',
+          '> {',
+          '>   "_type": "callout",',
+          '>   "_key": "k1",',
+          '>   "tone": "tip",',
+          '>   "content": [',
+          '>     {',
+          '>       "_type": "block",',
+          '>       "_key": "k2",',
+          '>       "style": "h1",',
+          '>       "markDefs": [],',
+          '>       "children": [',
+          '>         {',
+          '>           "_type": "span",',
+          '>           "_key": "k3",',
+          '>           "text": "foo",',
+          '>           "marks": []',
+          '>         }',
+          '>       ]',
+          '>     }',
+          '>   ]',
+          '> }',
+          '> ```',
+        ].join('\n'),
+      )
+      expect(
+        markdownToPortableText(markdown, {
+          keyGenerator: createTestKeyGenerator(),
+        }),
+      ).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          tone: 'note',
+          content: [
+            {
+              _type: 'callout',
+              _key: 'k1',
+              tone: 'tip',
+              content: [
+                {
+                  _type: 'block',
+                  _key: 'k2',
+                  style: 'h1',
+                  markDefs: [],
+                  children: [
+                    {_type: 'span', _key: 'k3', text: 'foo', marks: []},
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ])
+    })
+
+    test('a callout in a blockquote round-trips', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const markdown = portableTextToMarkdown(
+        [
+          {
+            _type: 'blockquote',
+            _key: keyGenerator(),
+            content: [
+              {
+                _type: 'callout',
+                _key: keyGenerator(),
+                tone: 'tip',
+                content: [
+                  {
+                    _type: 'block',
+                    _key: keyGenerator(),
+                    style: 'h1',
+                    markDefs: [],
+                    children: [
+                      {
+                        _type: 'span',
+                        _key: keyGenerator(),
+                        text: 'foo',
+                        marks: [],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        {schema, types: renderers},
+      )
+
+      expect(markdown).toBe(
+        [
+          '> ```json:object',
+          '> {',
+          '>   "_type": "callout",',
+          '>   "_key": "k1",',
+          '>   "tone": "tip",',
+          '>   "content": [',
+          '>     {',
+          '>       "_type": "block",',
+          '>       "_key": "k2",',
+          '>       "style": "h1",',
+          '>       "markDefs": [],',
+          '>       "children": [',
+          '>         {',
+          '>           "_type": "span",',
+          '>           "_key": "k3",',
+          '>           "text": "foo",',
+          '>           "marks": []',
+          '>         }',
+          '>       ]',
+          '>     }',
+          '>   ]',
+          '> }',
+          '> ```',
+        ].join('\n'),
+      )
+      expect(
+        markdownToPortableText(markdown, {
+          keyGenerator: createTestKeyGenerator(),
+          schema,
+          types,
+        }),
+      ).toEqual([
+        {
+          _type: 'blockquote',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'callout',
+              _key: 'k1',
+              tone: 'tip',
+              content: [
+                {
+                  _type: 'block',
+                  _key: 'k2',
+                  style: 'h1',
+                  markDefs: [],
+                  children: [
+                    {_type: 'span', _key: 'k3', text: 'foo', marks: []},
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ])
+    })
+
+    test('a callout in a list item round-trips', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const markdown = portableTextToMarkdown(
+        [
+          {
+            _type: 'list',
+            _key: keyGenerator(),
+            kind: 'bullet',
+            items: [
+              {
+                _type: 'list-item',
+                _key: keyGenerator(),
+                content: [
+                  {
+                    _type: 'callout',
+                    _key: keyGenerator(),
+                    tone: 'tip',
+                    content: [
+                      {
+                        _type: 'block',
+                        _key: keyGenerator(),
+                        style: 'h1',
+                        markDefs: [],
+                        children: [
+                          {
+                            _type: 'span',
+                            _key: keyGenerator(),
+                            text: 'foo',
+                            marks: [],
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        {schema, types: renderers},
+      )
+
+      expect(markdown).toBe(
+        [
+          '- ```json:object',
+          '  {',
+          '    "_type": "callout",',
+          '    "_key": "k2",',
+          '    "tone": "tip",',
+          '    "content": [',
+          '      {',
+          '        "_type": "block",',
+          '        "_key": "k3",',
+          '        "style": "h1",',
+          '        "markDefs": [],',
+          '        "children": [',
+          '          {',
+          '            "_type": "span",',
+          '            "_key": "k4",',
+          '            "text": "foo",',
+          '            "marks": []',
+          '          }',
+          '        ]',
+          '      }',
+          '    ]',
+          '  }',
+          '  ```',
+        ].join('\n'),
+      )
+      expect(
+        markdownToPortableText(markdown, {
+          keyGenerator: createTestKeyGenerator(),
+          schema,
+          types,
+        }),
+      ).toEqual([
+        {
+          _type: 'list',
+          _key: 'k1',
+          items: [
+            {
+              _type: 'list-item',
+              _key: 'k0',
+              content: [
+                {
+                  _type: 'callout',
+                  _key: 'k2',
+                  tone: 'tip',
+                  content: [
+                    {
+                      _type: 'block',
+                      _key: 'k3',
+                      style: 'h1',
+                      markDefs: [],
+                      children: [
+                        {_type: 'span', _key: 'k4', text: 'foo', marks: []},
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ])
+    })
+
+    test('a blockquote in a callout keeps the quote prefix', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const markdown = portableTextToMarkdown(
+        [
+          {
+            _type: 'callout',
+            _key: keyGenerator(),
+            tone: 'note',
+            content: [
+              {
+                _type: 'blockquote',
+                _key: keyGenerator(),
+                content: [
+                  {
+                    _type: 'block',
+                    _key: keyGenerator(),
+                    style: 'h1',
+                    markDefs: [],
+                    children: [
+                      {
+                        _type: 'span',
+                        _key: keyGenerator(),
+                        text: 'foo',
+                        marks: [],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        {schema, types: renderers},
+      )
+
+      expect(markdown).toBe('> [!NOTE]\n> > # foo')
+      expect(
+        markdownToPortableText(markdown, {
+          keyGenerator: createTestKeyGenerator(),
+          schema,
+          types,
+        }),
+      ).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k3',
+          tone: 'note',
+          content: [
+            {
+              _type: 'blockquote',
+              _key: 'k2',
+              content: [
+                {
+                  _type: 'block',
+                  _key: 'k0',
+                  style: 'h1',
+                  markDefs: [],
+                  children: [
+                    {_type: 'span', _key: 'k1', text: 'foo', marks: []},
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ])
+    })
+
+    test('a callout in a blockquote renderer that wraps `renderNode` round-trips', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const markdown = portableTextToMarkdown(
+        [
+          {
+            _type: 'blockquote',
+            _key: keyGenerator(),
+            content: [
+              {
+                _type: 'callout',
+                _key: keyGenerator(),
+                tone: 'tip',
+                content: [
+                  {
+                    _type: 'block',
+                    _key: keyGenerator(),
+                    style: 'h1',
+                    markDefs: [],
+                    children: [
+                      {
+                        _type: 'span',
+                        _key: keyGenerator(),
+                        text: 'foo',
+                        marks: [],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        {
+          schema,
+          types: {
+            ...renderers,
+            blockquote: (options) =>
+              DefaultBlockquoteObjectRenderer({
+                ...options,
+                renderNode: (args) => options.renderNode(args),
+              }),
+          },
+        },
+      )
+
+      expect(markdown).toBe(
+        [
+          '> ```json:object',
+          '> {',
+          '>   "_type": "callout",',
+          '>   "_key": "k1",',
+          '>   "tone": "tip",',
+          '>   "content": [',
+          '>     {',
+          '>       "_type": "block",',
+          '>       "_key": "k2",',
+          '>       "style": "h1",',
+          '>       "markDefs": [],',
+          '>       "children": [',
+          '>         {',
+          '>           "_type": "span",',
+          '>           "_key": "k3",',
+          '>           "text": "foo",',
+          '>           "marks": []',
+          '>         }',
+          '>       ]',
+          '>     }',
+          '>   ]',
+          '> }',
+          '> ```',
+        ].join('\n'),
+      )
+      expect(
+        markdownToPortableText(markdown, {
+          keyGenerator: createTestKeyGenerator(),
+          schema,
+          types,
+        }),
+      ).toEqual([
+        {
+          _type: 'blockquote',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'callout',
+              _key: 'k1',
+              tone: 'tip',
+              content: [
+                {
+                  _type: 'block',
+                  _key: 'k2',
+                  style: 'h1',
+                  markDefs: [],
+                  children: [
+                    {_type: 'span', _key: 'k3', text: 'foo', marks: []},
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ])
+    })
+
+    test('a callout at the top level of a nested render keeps its marker', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const calloutBlocks = [
+        {
+          _type: 'callout',
+          _key: keyGenerator(),
+          tone: 'note',
+          content: [
+            {
+              _type: 'block',
+              _key: keyGenerator(),
+              style: 'normal',
+              markDefs: [],
+              children: [
+                {_type: 'span', _key: keyGenerator(), text: 'foo', marks: []},
+              ],
+            },
+          ],
+        },
+      ]
+      const nestedMarkdown: Array<string> = []
+
+      const markdown = portableTextToMarkdown(
+        [
+          {
+            _type: 'list',
+            _key: keyGenerator(),
+            kind: 'bullet',
+            items: [
+              {
+                _type: 'list-item',
+                _key: keyGenerator(),
+                content: [{_type: 'nested', _key: keyGenerator()}],
+              },
+            ],
+          },
+        ],
+        {
+          schema,
+          types: {
+            ...renderers,
+            nested: () => {
+              nestedMarkdown.push(portableTextToMarkdown(calloutBlocks))
+              return 'bar'
+            },
+          },
+        },
+      )
+
+      expect(nestedMarkdown).toEqual(['> [!NOTE]\n> foo'])
+      expect(markdown).toBe('- bar')
+    })
+
+    test('a callout after a callout at the top level keeps its marker', () => {
+      const keyGenerator = createTestKeyGenerator()
+
+      expect(
+        portableTextToMarkdown([
+          {
+            _type: 'callout',
+            _key: keyGenerator(),
+            tone: 'note',
+            content: [
+              {
+                _type: 'block',
+                _key: keyGenerator(),
+                style: 'normal',
+                markDefs: [],
+                children: [
+                  {_type: 'span', _key: keyGenerator(), text: 'foo', marks: []},
+                ],
+              },
+            ],
+          },
+          {
+            _type: 'callout',
+            _key: keyGenerator(),
+            tone: 'tip',
+            content: [
+              {
+                _type: 'block',
+                _key: keyGenerator(),
+                style: 'normal',
+                markDefs: [],
+                children: [
+                  {_type: 'span', _key: keyGenerator(), text: 'bar', marks: []},
+                ],
+              },
+            ],
+          },
+        ]),
+      ).toBe('> [!NOTE]\n> foo\n\n> [!TIP]\n> bar')
+    })
+  })
+
   describe('plain text escaping', () => {
     // Each string round-trips as the sole text of a single span in a
     // `normal` block: PT -> MD -> PT should reproduce the same block, with

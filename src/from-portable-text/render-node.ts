@@ -27,6 +27,11 @@ import {
   consumeListItemFirstBlock,
   markListItemFirstBlock,
 } from './list-item-first-block'
+import {
+  isContainerContent,
+  isInsideContainer,
+  markInsideContainer,
+} from './quote-context'
 import {DefaultHardBreakRenderer} from './renderers/hard-break'
 import {DefaultUnknownListItemRenderer} from './renderers/list-item'
 import {DefaultUnknownMarkRenderer} from './renderers/marks'
@@ -62,9 +67,24 @@ export const createRenderNode = (
   renderers: PortableTextRenderers,
   listIndexMap: Map<string, number>,
   listDepthMap: Map<string, number>,
-  reportDegradation: ReportDegradation | undefined,
+  reportLoss: ReportDegradation | undefined,
   candidateForms = false,
 ): RenderNode => {
+  // A container's content block is rendered twice when its own style
+  // turned out not to fit (see `renderContainerContent`), and the second,
+  // kept rendering must not report again what the first already reported.
+  // The first is the reporting one: it is the one that saw the block's own
+  // style, so a style with no renderer is reported as lost whichever
+  // rendering reaches the output.
+  let suppressLosses = false
+  const reportDegradation: ReportDegradation | undefined = reportLoss
+    ? (entry) => {
+        if (!suppressLosses) {
+          reportLoss(entry)
+        }
+      }
+    : undefined
+
   // Keyed by the actual `@text` node objects `buildMarksTree` produces, not
   // by render order: a custom type/mark renderer can call `renderNode` with
   // a synthetic node of its own mid-block (eg to render a placeholder), and
@@ -91,6 +111,15 @@ export const createRenderNode = (
   const hardBreakOutputHasNewline = renderers.hardBreak().includes('\n')
 
   let currentTagBreak: 'heading' | 'cell' | undefined
+
+  // Whether the walk is below a content-prefixing container. Scoped to
+  // this closure, so it belongs to one `portableTextToMarkdown` call the
+  // way `backslashBreakNodes` does: a renderer that starts its own
+  // conversion mid-render gets its own `createRenderNode`, and so its own
+  // flag. `renderNode` opens the scope when a call's arguments carry the
+  // container mark, and restores it after, so a container nested in
+  // another leaves the outer one's scope standing.
+  let insideContainer = false
 
   // The text block whose children are being rendered, so a mark
   // degradation can name the block that held the span: a marks-tree
@@ -175,6 +204,25 @@ export const createRenderNode = (
   }
 
   function renderNode<N extends TypedObject>(options: Serializable<N>): string {
+    // A container marks the arguments it renders its content with, so the
+    // mark survives a custom renderer that wraps `renderNode` and forwards
+    // its arguments. Everything rendered below that content is inside the
+    // container too, so the mark opens a scope rather than applying to the
+    // one call: a callout reached through a text block's inline object is
+    // as enclosed as one reached directly.
+    if (!isInsideContainer(options)) {
+      return dispatch(options)
+    }
+    const enclosing = insideContainer
+    insideContainer = true
+    try {
+      return dispatch(options)
+    } finally {
+      insideContainer = enclosing
+    }
+  }
+
+  function dispatch<N extends TypedObject>(options: Serializable<N>): string {
     const {node, index, isInline} = options
 
     if (isPortableTextListItemBlock(node)) {
@@ -186,7 +234,10 @@ export const createRenderNode = (
     }
 
     if (isPortableTextBlock(node)) {
-      return renderBlock(node, index, isInline, consumeListItemFirstBlock(node))
+      const isListItemFirstBlock = consumeListItemFirstBlock(node)
+      return isContainerContent(options)
+        ? renderContainerContent(node, index, isInline, isListItemFirstBlock)
+        : renderBlock(node, index, isInline, isListItemFirstBlock)
     }
 
     if (isPortableTextToolkitTextNode(node)) {
@@ -194,6 +245,50 @@ export const createRenderNode = (
     }
 
     return renderCustomBlock(node, index, isInline)
+  }
+
+  /**
+   * A container prefixes every line of the content it holds, and a block
+   * style's marker only reaches the line it opens, so the style survives
+   * exactly when the renderers kept the block on one line. What they write
+   * is the only thing that answers that: which fields a renderer reads is
+   * its own business (a `link` markDef's `title`, an inline object's
+   * fields, or no field at all), so the block is written with its style
+   * and the output decides. A second line would carry the container's
+   * prefix without the style's marker, which is how a `# foo` whose text
+   * ran on came back split in two, so the block is written again as the
+   * plain paragraph the root wrote before the style was kept at all.
+   *
+   * A one-line rendering needs no closer look: the container prefixes it
+   * once, and GFM strips exactly that prefix again, so the line is read in
+   * the block context it was written for, the one the root writes into.
+   *
+   * CommonMark ends a line at a `\r` as well as a `\n`, while the
+   * container splits on `\n` alone, so a bare `\r` would hand the reader
+   * an unprefixed line and counts as a break here too.
+   */
+  function renderContainerContent(
+    node: PortableTextBlock,
+    index: number,
+    isInline: boolean,
+    isListItem: boolean,
+  ): string {
+    const rendered = renderBlock(node, index, isInline, isListItem)
+    if (!/[\r\n]/.test(rendered)) {
+      return rendered
+    }
+    const enclosingSuppression = suppressLosses
+    suppressLosses = true
+    try {
+      return renderBlock(
+        {...node, style: 'normal'},
+        index,
+        isInline,
+        isListItem,
+      )
+    } finally {
+      suppressLosses = enclosingSuppression
+    }
   }
 
   function renderListItem(
@@ -373,13 +468,14 @@ export const createRenderNode = (
     isInline: boolean,
   ): string {
     const component = renderers.types[value._type] ?? renderers.unknownType
-
-    return component({
+    const options = {
       value,
       isInline,
       index,
       renderNode,
-    })
+    }
+
+    return component(insideContainer ? markInsideContainer(options) : options)
   }
 
   return renderNode
