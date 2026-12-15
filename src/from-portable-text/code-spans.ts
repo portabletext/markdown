@@ -3,11 +3,15 @@ import {
   isPortableTextToolkitTextNode,
   spanToPlainText,
   type ToolkitNestedPortableTextSpan,
+  type ToolkitTextNode,
 } from '@portabletext/toolkit'
 
 type TreeNode = ToolkitNestedPortableTextSpan['children'][number]
 
 const CODE_MARK = 'code'
+
+/** The text a leaf is written as, escapes included; `undefined` if it has none. */
+type EscapedText = (node: ToolkitTextNode) => string | undefined
 
 /**
  * What the renderer that will run for a mark node writes around its
@@ -78,8 +82,9 @@ function holdsOpaqueMark(
 export function lowerCodeMarks(
   nodes: ReadonlyArray<TreeNode>,
   classify: ClassifyMark,
+  escaped: EscapedText,
 ): Array<TreeNode> {
-  return lowerNodes(nodes, classify, undefined, undefined)
+  return lowerNodes(nodes, classify, escaped, undefined, undefined)
 }
 
 /**
@@ -91,6 +96,7 @@ export function lowerCodeMarks(
 function lowerNodes(
   nodes: ReadonlyArray<TreeNode>,
   classify: ClassifyMark,
+  escaped: EscapedText,
   before: string | undefined,
   after: string | undefined,
 ): Array<TreeNode> {
@@ -105,8 +111,10 @@ function lowerNodes(
     if (output === 'opaque') {
       return [node]
     }
-    const nodeBefore = writtenBefore(nodes, index, classify, false) ?? before
-    const nodeAfter = writtenAfter(nodes, index, classify, false) ?? after
+    const nodeBefore =
+      writtenBefore(nodes, index, classify, escaped, false) ?? before
+    const nodeAfter =
+      writtenAfter(nodes, index, classify, escaped, false) ?? after
     if (
       node.markType !== CODE_MARK ||
       output !== 'code-span' ||
@@ -119,6 +127,7 @@ function lowerNodes(
           children: lowerNodes(
             node.children,
             classify,
+            escaped,
             syntax ? edgeCodePoint(syntax.opens, 'last') : nodeBefore,
             syntax ? edgeCodePoint(syntax.closes, 'first') : nodeAfter,
           ),
@@ -135,7 +144,15 @@ function lowerNodes(
     // Leave the whole code span as the toolkit built it, which is the one
     // form that adds no characters: the code renderer writes the span's
     // text and the mark writes nothing at all.
-    if (!loweredMarksFlank(node.children, classify, nodeBefore, nodeAfter)) {
+    if (
+      !loweredMarksFlank(
+        node.children,
+        classify,
+        escaped,
+        nodeBefore,
+        nodeAfter,
+      )
+    ) {
       return [node]
     }
     return distributeCodeMark(node, node.children, node._key, classify)
@@ -156,6 +173,7 @@ function lowerNodes(
 function loweredMarksFlank(
   children: ReadonlyArray<TreeNode>,
   classify: ClassifyMark,
+  escaped: EscapedText,
   before: string | undefined,
   after: string | undefined,
 ): boolean {
@@ -166,8 +184,10 @@ function loweredMarksFlank(
       return true
     }
     const output = classify(child)
-    const childBefore = writtenBefore(children, index, classify, true) ?? before
-    const childAfter = writtenAfter(children, index, classify, true) ?? after
+    const childBefore =
+      writtenBefore(children, index, classify, escaped, true) ?? before
+    const childAfter =
+      writtenAfter(children, index, classify, escaped, true) ?? after
     const syntax = typeof output === 'object' ? output : undefined
     if (
       syntax?.flanking &&
@@ -181,6 +201,7 @@ function loweredMarksFlank(
     return loweredMarksFlank(
       child.children,
       classify,
+      escaped,
       syntax ? edgeCodePoint(syntax.opens, 'last') : childBefore,
       syntax ? edgeCodePoint(syntax.closes, 'first') : childAfter,
     )
@@ -253,10 +274,17 @@ function writtenBefore(
   nodes: ReadonlyArray<TreeNode>,
   index: number,
   classify: ClassifyMark,
+  escaped: EscapedText,
   insideCodeSpan: boolean,
 ): string | undefined {
   for (let before = index - 1; before >= 0; before--) {
-    const written = writtenBy(nodes[before]!, classify, insideCodeSpan, 'last')
+    const written = writtenBy(
+      nodes[before]!,
+      classify,
+      escaped,
+      insideCodeSpan,
+      'last',
+    )
     if (written !== undefined) {
       return written
     }
@@ -269,10 +297,17 @@ function writtenAfter(
   nodes: ReadonlyArray<TreeNode>,
   index: number,
   classify: ClassifyMark,
+  escaped: EscapedText,
   insideCodeSpan: boolean,
 ): string | undefined {
   for (let after = index + 1; after < nodes.length; after++) {
-    const written = writtenBy(nodes[after]!, classify, insideCodeSpan, 'first')
+    const written = writtenBy(
+      nodes[after]!,
+      classify,
+      escaped,
+      insideCodeSpan,
+      'first',
+    )
     if (written !== undefined) {
       return written
     }
@@ -284,15 +319,14 @@ function writtenAfter(
  * The first or last code point `node` writes, or `undefined` when it
  * writes nothing.
  *
- * The raw text answers for a leaf even though the rendered text is
- * escaped: escaping only inserts a backslash before a character and
- * replaces a line's leading space or tab with an entity reference, so it
- * never changes a leaf's outermost code point from punctuation to
- * anything else, or the other way round.
+ * A leaf answers from its text as written, escapes included: a
+ * backslash escape is part of what sits next to a delimiter, and a
+ * leaf's first or last character is not always the raw text's.
  */
 function writtenBy(
   node: TreeNode,
   classify: ClassifyMark,
+  escaped: EscapedText,
   insideCodeSpan: boolean,
   end: 'first' | 'last',
 ): string | undefined {
@@ -304,7 +338,7 @@ function writtenBy(
       return CODE_FENCE
     }
     return isPortableTextToolkitTextNode(node)
-      ? edgeCodePoint(node.text, end)
+      ? writtenEdge(escaped(node) ?? node.text, end)
       : // An inline object writes text of its own.
         UNKNOWN_WRITTEN
   }
@@ -325,12 +359,53 @@ function writtenBy(
           node.children,
           node.children.length,
           classify,
+          escaped,
           insideCodeSpan,
         )
-      : writtenAfter(node.children, -1, classify, insideCodeSpan)
+      : writtenAfter(node.children, -1, classify, escaped, insideCodeSpan)
   }
   return edgeCodePoint(end === 'last' ? output.closes : output.opens, end)
 }
+
+/**
+ * The first or last code point of a leaf's escaped text, as GFM reads it.
+ *
+ * A backslash escapes only when ASCII punctuation follows it and an even
+ * number of backslashes precede it. At the end of the text that is the
+ * last two characters; at the start it is the first two. The escaped
+ * character is literal punctuation, so a backslash is returned for it:
+ * punctuation that is never a delimiter character, which keeps it from
+ * merging into a delimiter run. Any other backslash is the written edge itself, and
+ * so is an entity reference's `&` or `;`.
+ */
+function writtenEdge(text: string, end: 'first' | 'last'): string | undefined {
+  const point = edgeCodePoint(text, end)
+  if (point === undefined) {
+    return undefined
+  }
+  if (end === 'first') {
+    return point === '\\' && ASCII_PUNCTUATION.test(text[1] ?? '')
+      ? ESCAPED_PUNCTUATION
+      : point
+  }
+  if (!ASCII_PUNCTUATION.test(point)) {
+    return point
+  }
+  let backslashes = 0
+  for (let i = text.length - 2; i >= 0 && text[i] === '\\'; i--) {
+    backslashes++
+  }
+  return backslashes % 2 === 1 ? ESCAPED_PUNCTUATION : point
+}
+
+const ASCII_PUNCTUATION = /^[!-/:-@[-`{-~]$/
+
+/**
+ * Stands in for a character written as a backslash escape: literal ASCII
+ * punctuation, which flanks like any punctuation but is never the
+ * delimiter character, so it cannot join a delimiter run.
+ */
+const ESCAPED_PUNCTUATION = '\\'
 
 /** The first or last full code point of `text`, surrogate pair included. */
 function edgeCodePoint(

@@ -1994,6 +1994,192 @@ describe(portableTextToMarkdown.name, () => {
         ])
       })
 
+      test('a strike-through code span after an escaped tilde run keeps the strike-through', () => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a~~', marks: []},
+              {
+                _type: 'span',
+                _key: 's2',
+                text: 'b',
+                marks: ['strike-through', 'code'],
+              },
+              {_type: 'span', _key: 's3', text: ' c', marks: []},
+            ],
+          },
+        ]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('a\\~\\~~~`b`~~ c')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'a~~', marks: []},
+              {
+                _type: 'span',
+                _key: 'k2',
+                text: 'b',
+                marks: ['strike-through', 'code'],
+              },
+              {_type: 'span', _key: 'k3', text: ' c', marks: []},
+            ],
+          },
+        ])
+      })
+
+      test.each([
+        {
+          name: 'before it, an escaped tilde run',
+          before: '~~',
+          after: ' c',
+          markdown: '\\~\\~~~`b`~~ c',
+        },
+        {
+          name: 'after it, an escaped tilde run',
+          before: 'a ',
+          after: '~~c',
+          markdown: 'a ~~`b`~~\\~\\~c',
+        },
+        {
+          name: 'after it, an escaped tilde run with nothing following',
+          before: 'a ',
+          after: '~~',
+          markdown: 'a ~~`b`~~\\~\\~',
+        },
+        {
+          name: 'before it, an escaped backslash and tilde run',
+          before: '\\~~',
+          after: ' c',
+          markdown: '\\\\\\~\\~~~`b`~~ c',
+        },
+        {
+          name: 'after it, a backslash before a letter',
+          before: 'a ',
+          after: '\\a',
+          markdown: 'a ~~`b`~~\\a',
+        },
+        {
+          name: 'after it, a backslash before a non-ASCII symbol',
+          before: 'a ',
+          after: '\\©',
+          markdown: 'a ~~`b`~~\\©',
+        },
+        {
+          name: 'after it, two backslashes',
+          before: 'a ',
+          after: '\\\\c',
+          markdown: 'a ~~`b`~~\\\\\\c',
+        },
+        {
+          name: 'after it, an entity-looking text',
+          before: 'a ',
+          after: '&#32;',
+          markdown: 'a ~~`b`~~\\&#32;',
+        },
+        {
+          name: 'before it, an entity-looking text',
+          before: '&#x20;',
+          after: ' c',
+          markdown: '\\&#x20;~~`b`~~ c',
+        },
+      ])(
+        'a strike-through code span keeps the strike-through with $name',
+        ({before, after, markdown: expected}) => {
+          const markdown = portableTextToMarkdown([
+            {
+              _type: 'block',
+              _key: 'b1',
+              style: 'normal',
+              markDefs: [],
+              children: [
+                {_type: 'span', _key: 's1', text: before, marks: []},
+                {
+                  _type: 'span',
+                  _key: 's2',
+                  text: 'b',
+                  marks: ['strike-through', 'code'],
+                },
+                {_type: 'span', _key: 's3', text: after, marks: []},
+              ],
+            },
+          ])
+          expect(markdown).toBe(expected)
+
+          const keyGenerator = createTestKeyGenerator()
+          expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+            {
+              _type: 'block',
+              _key: 'k0',
+              style: 'normal',
+              markDefs: [],
+              children: [
+                {_type: 'span', _key: 'k1', text: before, marks: []},
+                {
+                  _type: 'span',
+                  _key: 'k2',
+                  text: 'b',
+                  marks: ['strike-through', 'code'],
+                },
+                {_type: 'span', _key: 'k3', text: after, marks: []},
+              ],
+            },
+          ])
+        },
+      )
+
+      test('a strike-through code span after a generated line-start entity keeps the strike-through', () => {
+        const markdown = portableTextToMarkdown([
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: 'a\n\t', marks: []},
+              {
+                _type: 'span',
+                _key: 's2',
+                text: 'b',
+                marks: ['strike-through', 'code'],
+              },
+              {_type: 'span', _key: 's3', text: ' c', marks: []},
+            ],
+          },
+        ])
+        expect(markdown).toBe('a  \n&#9;~~`b`~~ c')
+
+        const keyGenerator = createTestKeyGenerator()
+        expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
+          {
+            _type: 'block',
+            _key: 'k0',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k1', text: 'a\n\t', marks: []},
+              {
+                _type: 'span',
+                _key: 'k2',
+                text: 'b',
+                marks: ['strike-through', 'code'],
+              },
+              {_type: 'span', _key: 'k3', text: ' c', marks: []},
+            ],
+          },
+        ])
+      })
+
       test('a strike-through code span after a tilde keeps only the code span', () => {
         const portableText = [
           {
