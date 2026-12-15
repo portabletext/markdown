@@ -17,7 +17,7 @@ const BACKSLASH_BEFORE_PUNCTUATION = new RegExp(
   `\\\\(?=${ASCII_PUNCTUATION.source})`,
   'g',
 )
-const TILDE_RUN = /~{2,}/g
+const TILDE_RUN = /~+/g
 const HTML_LIKE_ANGLE_BRACKET = /<(?=[a-zA-Z/!?])/g
 const BRACKET_BEFORE_LINK_OPEN = /\](?=[([])/g
 
@@ -343,15 +343,7 @@ function computeLinkifyMask(
   probe = probe.replace(/\\*<br ?\/?>/gi, (tag) => ' '.repeat(tag.length))
   const matches = linkify.match(probe) ?? []
   for (const match of matches) {
-    if (match.schema === '') {
-      // A fuzzy claim (`www.`, bare domain): markdown-it's emphasis pass
-      // beats these on reparse, so paired `*`/`_`/`~~` inside one is
-      // consumed as markup and the characters vanish. Only explicit-scheme
-      // claims (`http:`, `mailto:`, ...) win whole against inline
-      // constructs; fuzzy forms take normal escaping instead, trading
-      // their link mark for text fidelity.
-      continue
-    }
+    const fuzzy = match.schema === ''
     const signature = markSignature[match.index]
     let staysWithinOneMarkRun = true
     for (let index = match.index; index < match.lastIndex; index++) {
@@ -360,14 +352,35 @@ function computeLinkifyMask(
         break
       }
     }
-    if (!staysWithinOneMarkRun) {
-      continue
-    }
     for (let index = match.index; index < match.lastIndex; index++) {
-      mask[index] = true
+      if (!staysWithinOneMarkRun) {
+        // A lone `~` stays bare in any claim, as below, even one that
+        // crosses a mark boundary: GitHub may still link the part before
+        // the boundary, and a backslash would land in that link.
+        if (isLoneTilde(text, index)) {
+          mask[index] = true
+        }
+        continue
+      }
+      // A fuzzy claim (`www.`, bare domain) loses to markdown-it's
+      // emphasis pass on reparse, so paired `*`/`_`/`~~` inside one is
+      // consumed as markup and the characters vanish: those take normal
+      // escaping, trading the link mark for text fidelity. A lone `~` stays
+      // bare in every claim: where GitHub links the address, a backslash
+      // would land in the link. Telling which claims GitHub links needs the
+      // characters written around the claim, which this pass can't see.
+      if (!fuzzy || isLoneTilde(text, index)) {
+        mask[index] = true
+      }
     }
   }
   return mask
+}
+
+function isLoneTilde(text: string, index: number): boolean {
+  return (
+    text[index] === '~' && text[index - 1] !== '~' && text[index + 1] !== '~'
+  )
 }
 
 function isMasked(edit: Edit, mask: ReadonlyArray<boolean>): boolean {
@@ -451,8 +464,16 @@ function collectInlineEdits(
     }
   }
 
+  const isAddressLikeWordChar = markAddressLikeWords(text)
   for (const match of text.matchAll(TILDE_RUN)) {
     const start = match.index ?? 0
+    // A lone `~` in a word that looks like an address stays bare, as it
+    // always was: where GitHub links the address, a backslash would land in
+    // the link. Whether GitHub links it depends on the characters written
+    // around the word, which this pass can't see.
+    if (match[0].length === 1 && isAddressLikeWordChar[start]) {
+      continue
+    }
     for (let index = start; index < start + match[0].length; index++) {
       edits.push({at: index, deleteCount: 0, insert: '\\'})
     }
@@ -502,6 +523,32 @@ function collectInlineEdits(
   }
 
   return edits
+}
+
+const ADDRESS_LIKE = /:\/\/|www\.|@/
+
+/**
+ * Marks every character of a whitespace-delimited word that contains `://`,
+ * `www.` or `@`. Each word is read once.
+ */
+function markAddressLikeWords(text: string): Array<boolean> {
+  const marked: Array<boolean> = Array.from({length: text.length}, () => false)
+  let start = 0
+  while (start < text.length) {
+    if (isWhitespace(text[start])) {
+      start++
+      continue
+    }
+    let end = start
+    while (end < text.length && !isWhitespace(text[end])) {
+      end++
+    }
+    if (ADDRESS_LIKE.test(text.slice(start, end))) {
+      marked.fill(true, start, end)
+    }
+    start = end
+  }
+  return marked
 }
 
 function isWhitespace(char: string | undefined): boolean {

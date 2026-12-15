@@ -99,7 +99,7 @@ Here's a comparison of different content formats:
 | Format | Structured | Portable | Query-able |
 | --- | --- | --- | --- |
 | **Markdown** | ✗ | ✓ | ✗ |
-| **HTML** | ~ | ✗ | ✗ |
+| **HTML** | \~ | ✗ | ✗ |
 | **Portable Text** | ✓ | ✓ | ✓ |
 | Plain Text | ✗ | ✓ | ✗ |
 
@@ -112,7 +112,7 @@ Feature support matrix:
 | _Italic_ | ✓ | ✓ | Works everywhere |
 | `Code` | ✓ | ✓ | Inline and blocks |
 | Links | ✓ | ✓ | All types supported |
-| Images | ~ | ✓ | Block and inline |
+| Images | \~ | ✓ | Block and inline |
 
 ### Horizontal Rules
 

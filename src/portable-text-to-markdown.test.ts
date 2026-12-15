@@ -2180,7 +2180,7 @@ describe(portableTextToMarkdown.name, () => {
         ])
       })
 
-      test('a strike-through code span after a tilde keeps only the code span', () => {
+      test('a strike-through code span after a tilde keeps the strike-through', () => {
         const portableText = [
           {
             _type: 'block',
@@ -2201,7 +2201,7 @@ describe(portableTextToMarkdown.name, () => {
         ]
 
         const markdown = portableTextToMarkdown(portableText)
-        expect(markdown).toBe('a~`b` c')
+        expect(markdown).toBe('a\\~~~`b`~~ c')
 
         const keyGenerator = createTestKeyGenerator()
         expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
@@ -2212,7 +2212,12 @@ describe(portableTextToMarkdown.name, () => {
             markDefs: [],
             children: [
               {_type: 'span', _key: 'k1', text: 'a~', marks: []},
-              {_type: 'span', _key: 'k2', text: 'b', marks: ['code']},
+              {
+                _type: 'span',
+                _key: 'k2',
+                text: 'b',
+                marks: ['strike-through', 'code'],
+              },
               {_type: 'span', _key: 'k3', text: ' c', marks: []},
             ],
           },
@@ -14073,6 +14078,16 @@ describe(portableTextToMarkdown.name, () => {
         expect(blockText(firstBlock(reparsed))).toBe('a~~b~~c')
       })
 
+      test('a pair of single tildes is escaped, since GitHub reads `~y~` as strikethrough', () => {
+        const portableText = [leavesBlock(['x~y~z'])]
+
+        const markdown = portableTextToMarkdown(portableText)
+        expect(markdown).toBe('x\\~y\\~z')
+
+        const reparsed = markdownToPortableText(markdown)
+        expect(blockText(firstBlock(reparsed))).toBe('x~y~z')
+      })
+
       test('a setext-underline run accumulated across a hard break and a second leaf round-trips instead of turning the preceding line into a heading', () => {
         const portableText = [leavesBlock(['x\n=', '='])]
 
@@ -14293,12 +14308,94 @@ describe(portableTextToMarkdown.name, () => {
     })
 
     describe('linkify awareness', () => {
+      test('a single tilde inside an address stays bare when marked text comes directly before it', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const portableText = [
+          {
+            _type: 'block',
+            _key: keyGenerator(),
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {
+                _type: 'span',
+                _key: keyGenerator(),
+                text: 'ab',
+                marks: ['strong'],
+              },
+              {
+                _type: 'span',
+                _key: keyGenerator(),
+                text: 'https://example.com/~user',
+                marks: [],
+              },
+            ],
+          },
+        ]
+
+        expect(portableTextToMarkdown(portableText)).toBe(
+          '**ab**https://example.com/~user',
+        )
+      })
+
+      test('a single tilde inside an address stays bare when marked text follows it directly', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const portableText = [
+          {
+            _type: 'block',
+            _key: keyGenerator(),
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {
+                _type: 'span',
+                _key: keyGenerator(),
+                text: 'www.example.com/~user',
+                marks: [],
+              },
+              {
+                _type: 'span',
+                _key: keyGenerator(),
+                text: 'x',
+                marks: ['strong'],
+              },
+            ],
+          },
+        ]
+
+        expect(portableTextToMarkdown(portableText)).toBe(
+          'www.example.com/~user**x**',
+        )
+      })
+
       test.each([
         ['www.a.com/a*b*c', 'www.a.com/a\\*b\\*c'],
         ['www.a.com/_b_', 'www.a.com/\\_b\\_'],
         ['www.a.com/~~x~~', 'www.a.com/\\~\\~x\\~\\~'],
       ])(
         'fuzzy claim %s escapes normally: emphasis beats fuzzy linkify on reparse, so masking would lose the characters',
+        (text, expectedMarkdown) => {
+          const portableText = [leavesBlock([text])]
+
+          const markdown = portableTextToMarkdown(portableText)
+          expect(markdown).toBe(expectedMarkdown)
+
+          const reparsed = markdownToPortableText(markdown)
+          expect(blockText(firstBlock(reparsed))).toBe(text)
+        },
+      )
+
+      test.each([
+        ['www.example.com/~user', 'www.example.com/~user'],
+        ['www.a.com/a~b~c', 'www.a.com/a~b~c'],
+        ['x~y www.a.com/~z', 'x\\~y www.a.com/~z'],
+        ['x(www.example.com/~a~b', 'x(www.example.com/~a~b'],
+        ['https://example.com/~a~b', 'https://example.com/~a~b'],
+        ['x-https://example.com/~a~b', 'x-https://example.com/~a~b'],
+        ['example.com/~user', 'example.com/~user'],
+        ['//example.com/~user', '//example.com/~user'],
+      ])(
+        'a single tilde inside the address in %s stays bare, as before: where GitHub links it, a backslash would land in the link',
         (text, expectedMarkdown) => {
           const portableText = [leavesBlock([text])]
 
