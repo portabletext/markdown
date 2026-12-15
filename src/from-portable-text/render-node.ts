@@ -194,7 +194,9 @@ export const createRenderNode = (
     currentTextBlock = reportedNodeAliases.get(node) ?? node
     // Both transforms move and re-parent leaves, never rebuild them, so
     // the escaping planned above (keyed by leaf identity) still lines up.
-    const children = lowerCodeMarks(tree, classifyMark)
+    const children = lowerCodeMarks(tree, classifyMark, (leaf) =>
+      escapedTextByNode.get(leaf),
+    )
     for (const run of findTouchingCodeSpans(children, classifyMark)) {
       mergedCodeSpanText.set(run.target, run.text)
       for (const absorbed of run.absorbed) {
