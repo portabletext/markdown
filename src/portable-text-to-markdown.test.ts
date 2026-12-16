@@ -1607,11 +1607,337 @@ describe(portableTextToMarkdown.name, () => {
     })
 
     describe('emphasis', () => {
-      const markdown = 'foo _bar_ baz'
+      const markdown = 'foo *bar* baz'
       const portableText = markdownToPortableText(markdown)
 
       test('default renderer', () => {
         expect(portableTextToMarkdown(portableText)).toBe(markdown)
+      })
+
+      test('reads `_bar_` and writes it with `*`', () => {
+        expect(
+          portableTextToMarkdown(markdownToPortableText('foo _bar_ baz')),
+        ).toBe('foo *bar* baz')
+      })
+    })
+
+    describe('repair of bare delimiters and mixed runs', () => {
+      test('writes a backslash break after an em `*` indented by up to three spaces at the start of a line', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const portableText = [
+          {
+            _type: 'block',
+            _key: keyGenerator(),
+            style: 'normal',
+            children: [
+              {_type: 'span', _key: keyGenerator(), text: 'foo\n ', marks: []},
+              {_type: 'span', _key: keyGenerator(), text: '\nx', marks: ['em']},
+            ],
+            markDefs: [],
+          },
+        ]
+        expect(portableTextToMarkdown(portableText)).toBe('foo  \n *\\\nx*')
+      })
+
+      test('escapes an em and strike-through `*` followed by an unmarked `*`', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const portableText = [
+          {
+            _type: 'block',
+            _key: keyGenerator(),
+            style: 'normal',
+            children: [
+              {
+                _type: 'span',
+                _key: keyGenerator(),
+                text: '*',
+                marks: ['em', 'strike-through'],
+              },
+              {_type: 'span', _key: keyGenerator(), text: '*', marks: []},
+            ],
+            markDefs: [],
+          },
+        ]
+        expect(portableTextToMarkdown(portableText)).toBe('*~~\\*~~*\\*')
+      })
+
+      test('falls back from `_` to `*` for em next to an inline object', () => {
+        const keyGenerator = createTestKeyGenerator()
+        const portableText = [
+          {
+            _type: 'block',
+            _key: keyGenerator(),
+            style: 'normal',
+            children: [
+              {_type: 'widget', _key: keyGenerator()},
+              {_type: 'span', _key: keyGenerator(), text: 'a', marks: ['em']},
+              {
+                _type: 'span',
+                _key: keyGenerator(),
+                text: 'b',
+                marks: ['em', 'strong'],
+              },
+            ],
+            markDefs: [],
+          },
+        ]
+        expect(
+          portableTextToMarkdown(portableText, {
+            types: {widget: () => 'x'},
+          }),
+        ).toBe('x*a**b***')
+      })
+    })
+
+    describe('em and strong delimiters GitHub reads as marks', () => {
+      // Every `markdown` here was checked on GitHub's GFM renderer, which
+      // shows each listed span with its marks.
+      test.each([
+        {
+          name: 'em inside a word',
+          spans: [
+            {text: 'foo', marks: []},
+            {text: 'bar', marks: ['em']},
+            {text: 'baz', marks: []},
+          ],
+          markdown: 'foo*bar*baz',
+        },
+        {
+          name: 'strong starting with punctuation after a letter',
+          spans: [
+            {text: 'x', marks: []},
+            {text: '.y', marks: ['strong']},
+          ],
+          markdown: '&#x78;**.y**',
+        },
+        {
+          name: 'em starting with punctuation after a letter',
+          spans: [
+            {text: 'x', marks: []},
+            {text: '(y)', marks: ['em']},
+          ],
+          markdown: '&#x78;*(y)*',
+        },
+        {
+          name: 'em wrapped in punctuation between letters',
+          spans: [
+            {text: 'x', marks: []},
+            {text: '(y)', marks: ['em']},
+            {text: 'z', marks: []},
+          ],
+          markdown: '&#x78;*(y)*&#x7A;',
+        },
+        {
+          name: 'em starting with a space between letters',
+          spans: [
+            {text: 'x', marks: []},
+            {text: ' y', marks: ['em']},
+            {text: 'z', marks: []},
+          ],
+          markdown: '&#x78;*&#x20;y*z',
+        },
+        {
+          name: 'em holding a single space between letters',
+          spans: [
+            {text: 'x', marks: []},
+            {text: ' ', marks: ['em']},
+            {text: 'z', marks: []},
+          ],
+          markdown: '&#x78;*&#x20;*&#x7A;',
+        },
+        {
+          name: 'em starting with a symbol after a letter',
+          spans: [
+            {text: 'x', marks: []},
+            {text: '©b', marks: ['em']},
+          ],
+          markdown: '&#x78;*©b*',
+        },
+        {
+          name: 'em holding a lone `*`',
+          spans: [{text: '*', marks: ['em']}],
+          markdown: '*\\**',
+        },
+        {
+          name: 'em after a literal backslash before a letter',
+          spans: [
+            {text: 'a\\x', marks: []},
+            {text: '.y', marks: ['em']},
+          ],
+          markdown: 'a\\\\&#x78;*.y*',
+        },
+        {
+          name: 'em and strong on the same text',
+          spans: [{text: 'x', marks: ['em', 'strong']}],
+          markdown: '**_x_**',
+        },
+        {
+          name: 'em inside strong, sharing its closing edge',
+          spans: [
+            {text: 'a ', marks: ['strong']},
+            {text: 'b', marks: ['em', 'strong']},
+          ],
+          markdown: '**a _b_**',
+        },
+        {
+          name: 'strong inside em, sharing its closing edge',
+          spans: [
+            {text: 'a ', marks: ['em']},
+            {text: 'b', marks: ['em', 'strong']},
+          ],
+          markdown: '_a **b**_',
+        },
+        {
+          name: 'strong inside em, touching letters on both sides',
+          spans: [
+            {text: 'a', marks: ['em']},
+            {text: 'b', marks: ['em', 'strong']},
+            {text: 'c', marks: ['em']},
+          ],
+          markdown: '*a**b**c*',
+        },
+        {
+          name: 'em followed by strong',
+          spans: [
+            {text: 'a', marks: ['em']},
+            {text: 'b', marks: ['strong']},
+          ],
+          markdown: '_a_**b**',
+        },
+        {
+          name: 'strong followed by em',
+          spans: [
+            {text: 'a', marks: ['strong']},
+            {text: 'b', marks: ['em']},
+          ],
+          markdown: '**a**_b_',
+        },
+        {
+          name: 'em ending with a space followed by strong',
+          spans: [
+            {text: 'a ', marks: ['em']},
+            {text: 'b', marks: ['strong']},
+          ],
+          markdown: '_a&#x20;_**b**',
+        },
+        {
+          name: 'em and strong around a code span after a letter',
+          spans: [
+            {text: 'x', marks: []},
+            {text: 'b', marks: ['code', 'em', 'strong']},
+          ],
+          markdown: '&#x78;**_`b`_**',
+        },
+        {
+          name: 'strong inside em, touching both ends of it',
+          spans: [
+            {text: 'a', marks: ['em', 'strong']},
+            {text: 'b', marks: ['em']},
+            {text: 'c', marks: ['em', 'strong']},
+          ],
+          markdown: '_**a**b**c**_',
+        },
+        {
+          name: 'em inside strong, touching both ends of it',
+          spans: [
+            {text: 'a', marks: ['strong']},
+            {text: 'b', marks: ['em', 'strong']},
+            {text: 'c', marks: ['strong']},
+          ],
+          markdown: '**a*b*c**',
+        },
+        {
+          name: 'em around strong, sharing its opening edge',
+          spans: [
+            {text: 'a', marks: ['em', 'strong']},
+            {text: 'b', marks: ['em']},
+          ],
+          markdown: '_**a**b_',
+        },
+        {
+          name: 'em around strong, sharing its closing edge',
+          spans: [
+            {text: 'a', marks: ['em']},
+            {text: 'b', marks: ['em', 'strong']},
+          ],
+          markdown: '_a**b**_',
+        },
+        {
+          name: 'em around strong between letters, where `_` cannot open',
+          spans: [
+            {text: 'x', marks: []},
+            {text: 'a', marks: ['em', 'strong']},
+            {text: 'b', marks: ['em']},
+            {text: 'z', marks: []},
+          ],
+          markdown: '&#x78;_**a**b_&#x7A;',
+        },
+        {
+          name: 'em and strong on the same text between letters',
+          spans: [
+            {text: 'x', marks: []},
+            {text: 'a', marks: ['em', 'strong']},
+            {text: 'z', marks: []},
+          ],
+          markdown: '&#x78;**_a_**&#x7A;',
+        },
+        {
+          name: 'em after strong, before a letter',
+          spans: [
+            {text: 'a', marks: ['strong']},
+            {text: 'b', marks: ['em']},
+            {text: 'z', marks: []},
+          ],
+          markdown: '**a**_b_&#x7A;',
+        },
+        {
+          name: 'em and strong on a code span touching another code span',
+          spans: [
+            {text: 'x', marks: []},
+            {text: 'a', marks: ['code']},
+            {text: 'b', marks: ['code', 'em', 'strong']},
+          ],
+          markdown: 'x`a`**_`b`_**',
+        },
+      ])('$name', ({spans, markdown}) => {
+        const portableText = [
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: spans.map((span, index) => ({
+              _type: 'span',
+              _key: `s${index}`,
+              ...span,
+            })),
+          },
+        ]
+
+        expect(portableTextToMarkdown(portableText)).toBe(markdown)
+
+        const [block] = markdownToPortableText(markdown)
+        expect(
+          block !== undefined &&
+            isPortableTextBlock(block) &&
+            block.children.map((child) =>
+              isPortableTextSpan(child)
+                ? {text: child.text, marks: [...(child.marks ?? [])].sort()}
+                : child,
+            ),
+        ).toEqual(spans)
+      })
+
+      test.each([
+        'foo*bar*baz',
+        '~~`old`~~',
+        '<u>`u`</u>',
+        '**`a`**`b`',
+        '[`a`](https://example.com)`b`',
+      ])('%s round-trips byte-identical', (markdown) => {
+        expect(portableTextToMarkdown(markdownToPortableText(markdown))).toBe(
+          markdown,
+        )
       })
     })
 
@@ -1762,7 +2088,7 @@ describe(portableTextToMarkdown.name, () => {
         ]
 
         const markdown = portableTextToMarkdown(portableText)
-        expect(markdown).toBe('_`a`_')
+        expect(markdown).toBe('*`a`*')
 
         const keyGenerator = createTestKeyGenerator()
         expect(markdownToPortableText(markdown, {keyGenerator})).toEqual([
@@ -2478,7 +2804,7 @@ describe(portableTextToMarkdown.name, () => {
         ])
       })
 
-      test('a strong code span touching a plain code span between letters writes one code span', () => {
+      test('a strong code span touching a plain code span between letters keeps its mark', () => {
         const portableText = [
           {
             _type: 'block',
@@ -2496,7 +2822,7 @@ describe(portableTextToMarkdown.name, () => {
 
         const onDegradation = vi.fn()
         const markdown = portableTextToMarkdown(portableText, {onDegradation})
-        expect(markdown).toBe('x`ab`y')
+        expect(markdown).toBe('&#x78;**`a`**`b`y')
         expect(onDegradation).not.toHaveBeenCalled()
 
         const keyGenerator = createTestKeyGenerator()
@@ -2508,14 +2834,15 @@ describe(portableTextToMarkdown.name, () => {
             markDefs: [],
             children: [
               {_type: 'span', _key: 'k1', text: 'x', marks: []},
-              {_type: 'span', _key: 'k2', text: 'ab', marks: ['code']},
-              {_type: 'span', _key: 'k3', text: 'y', marks: []},
+              {_type: 'span', _key: 'k2', text: 'a', marks: ['strong', 'code']},
+              {_type: 'span', _key: 'k3', text: 'b', marks: ['code']},
+              {_type: 'span', _key: 'k4', text: 'y', marks: []},
             ],
           },
         ])
       })
 
-      test('an emphasized code span touching a plain code span between letters writes one code span', () => {
+      test('an emphasized code span touching a plain code span between letters keeps its mark', () => {
         const portableText = [
           {
             _type: 'block',
@@ -2533,7 +2860,7 @@ describe(portableTextToMarkdown.name, () => {
 
         const onDegradation = vi.fn()
         const markdown = portableTextToMarkdown(portableText, {onDegradation})
-        expect(markdown).toBe('x`ab`y')
+        expect(markdown).toBe('&#x78;*`a`*`b`y')
         expect(onDegradation).not.toHaveBeenCalled()
 
         const keyGenerator = createTestKeyGenerator()
@@ -2545,8 +2872,9 @@ describe(portableTextToMarkdown.name, () => {
             markDefs: [],
             children: [
               {_type: 'span', _key: 'k1', text: 'x', marks: []},
-              {_type: 'span', _key: 'k2', text: 'ab', marks: ['code']},
-              {_type: 'span', _key: 'k3', text: 'y', marks: []},
+              {_type: 'span', _key: 'k2', text: 'a', marks: ['em', 'code']},
+              {_type: 'span', _key: 'k3', text: 'b', marks: ['code']},
+              {_type: 'span', _key: 'k4', text: 'y', marks: []},
             ],
           },
         ])
@@ -5362,7 +5690,7 @@ describe(portableTextToMarkdown.name, () => {
       ).toBe('foo  \n  \nbarbaz')
     })
 
-    test('an empty line between hard breaks keeps the default break when strong delimiters turn the lines into thematic breaks', () => {
+    test('an empty line between hard breaks uses a backslash break when the text next to strong delimiters is escaped', () => {
       const keyGenerator = createTestKeyGenerator()
       const portableText = [
         {
@@ -5380,10 +5708,12 @@ describe(portableTextToMarkdown.name, () => {
           markDefs: [],
         },
       ]
-      expect(portableTextToMarkdown(portableText)).toBe('****  \n  \n****')
+      expect(portableTextToMarkdown(portableText)).toBe(
+        '**\\*\\*  \n\\\n\\*\\***',
+      )
     })
 
-    test('an empty line between hard breaks keeps the default break when a closing strong delimiter turns the last line into a thematic break', () => {
+    test('an empty line between hard breaks uses a backslash break when the text before a closing strong delimiter is escaped', () => {
       const keyGenerator = createTestKeyGenerator()
       const portableText = [
         {
@@ -5401,7 +5731,7 @@ describe(portableTextToMarkdown.name, () => {
           markDefs: [],
         },
       ]
-      expect(portableTextToMarkdown(portableText)).toBe('**foo  \n  \n****')
+      expect(portableTextToMarkdown(portableText)).toBe('**foo  \n\\\n\\*\\***')
     })
 
     test('an empty line between hard breaks keeps the default break when an empty strike-through span opens a fence', () => {
@@ -5857,7 +6187,7 @@ describe(portableTextToMarkdown.name, () => {
       )
     })
 
-    test('an empty line between hard breaks keeps a backslash break in a block whose neighbour keeps the default break', () => {
+    test('an empty line between hard breaks uses a backslash break in every block when the escaped strong text no longer needs the default break', () => {
       const keyGenerator = createTestKeyGenerator()
       const portableText = [
         {
@@ -5904,7 +6234,7 @@ describe(portableTextToMarkdown.name, () => {
         },
       ]
       expect(portableTextToMarkdown(portableText)).toBe(
-        'foo  \n\\\nbar\n\n****  \n  \n****\n\nbaz  \n\\\nqux',
+        'foo  \n\\\nbar\n\n**\\*\\*  \n\\\n\\*\\***\n\nbaz  \n\\\nqux',
       )
     })
 
@@ -5945,7 +6275,48 @@ describe(portableTextToMarkdown.name, () => {
         },
       ]
       expect(portableTextToMarkdown(portableText)).toBe(
-        '1. _foo  \n  \n_\n2. bar  \n  \nbaz',
+        '1. *foo  \n  \n*\n2. bar  \n\\\nbaz',
+      )
+    })
+
+    test("an empty line between hard breaks keeps the default break around strong text when dropping the previous list item's backslash break turns this item into a continuation", () => {
+      const keyGenerator = createTestKeyGenerator()
+      const portableText = [
+        {
+          _type: 'block',
+          _key: keyGenerator(),
+          style: 'normal',
+          listItem: 'number',
+          level: 1,
+          children: [
+            {
+              _type: 'span',
+              _key: keyGenerator(),
+              text: 'foo\n\n',
+              marks: ['strong'],
+            },
+          ],
+          markDefs: [],
+        },
+        {
+          _type: 'block',
+          _key: keyGenerator(),
+          style: 'normal',
+          listItem: 'number',
+          level: 1,
+          children: [
+            {
+              _type: 'span',
+              _key: keyGenerator(),
+              text: 'bar\n\nbaz',
+              marks: [],
+            },
+          ],
+          markDefs: [],
+        },
+      ]
+      expect(portableTextToMarkdown(portableText)).toBe(
+        '1. **foo  \n  \n**\n2. bar  \n  \nbaz',
       )
     })
 
@@ -11689,7 +12060,7 @@ describe(portableTextToMarkdown.name, () => {
 
       test('default renderer', () => {
         expect(portableTextToMarkdown(portableText)).toBe(
-          '> [!TIP]\n> This is **bold** and _italic_',
+          '> [!TIP]\n> This is **bold** and *italic*',
         )
       })
     })

@@ -33,7 +33,7 @@ export type MarkOutput = 'code-span' | 'nothing' | 'opaque' | MarkSyntax
  * The syntax a library mark renderer writes around its children: the
  * character it opens with, the character it closes with, and whether GFM
  * reads that syntax as a mark only where its delimiters flank what they
- * wrap. `**`, `_` and `~~` are read that way, an HTML tag and a link are
+ * wrap. `*`, `**`, `_` and `~~` are read that way, an HTML tag and a link are
  * read wherever they are written.
  */
 export interface MarkSyntax {
@@ -76,6 +76,14 @@ function holdsOpaqueMark(
  * and one code span covering several Portable Text spans leaves nowhere
  * to write the marks that only some of them carry.
  *
+ * A code span whose lowered marks would write a delimiter run the reader
+ * would not read as that mark, even after `encodeDelimiterNeighbours`
+ * has done what it can, is left as the toolkit built it, which is the one
+ * form that adds no characters: the code renderer writes the span's text
+ * and the marks write nothing at all. Lowering one code span changes what
+ * is written beside another, so every code span is lowered first and the
+ * ones that don't read are put back until the rest all read.
+ *
  * Leaf identity and leaf order are untouched, so an escaping plan keyed
  * to the leaves still lines up.
  */
@@ -83,24 +91,46 @@ export function lowerCodeMarks(
   nodes: ReadonlyArray<TreeNode>,
   classify: ClassifyMark,
   escaped: EscapedText,
+  hardBreak: string,
 ): Array<TreeNode> {
-  return lowerNodes(nodes, classify, escaped, undefined, undefined)
+  const kept = new Set<ToolkitNestedPortableTextSpan>()
+  for (;;) {
+    const loweredFrom = new Map<TreeNode, ToolkitNestedPortableTextSpan>()
+    const lowered = lowerNodes(nodes, classify, kept, loweredFrom)
+    const unread = planDelimiters(
+      lowered,
+      classify,
+      escaped,
+      hardBreak,
+    ).unreadMarks
+    const toKeep = new Set<ToolkitNestedPortableTextSpan>()
+    for (const mark of unread) {
+      const codeSpan = loweredFrom.get(mark)
+      if (codeSpan) {
+        toKeep.add(codeSpan)
+      }
+    }
+    if (toKeep.size === 0) {
+      return lowered
+    }
+    for (const codeSpan of toKeep) {
+      kept.add(codeSpan)
+    }
+  }
 }
 
 /**
- * `before` and `after` are the code points written on either side of
- * `nodes` by whatever encloses them, `undefined` at a line edge. A mark
- * lowered out of a fence has to read as that mark where it lands, and
- * `**`, `_` and `~~` only do so next to the right neighbours.
+ * Lowers every code span below `nodes` but the ones in `kept`, recording
+ * in `loweredFrom` which code span each mark node lowering made came out
+ * of.
  */
 function lowerNodes(
   nodes: ReadonlyArray<TreeNode>,
   classify: ClassifyMark,
-  escaped: EscapedText,
-  before: string | undefined,
-  after: string | undefined,
+  kept: ReadonlySet<ToolkitNestedPortableTextSpan>,
+  loweredFrom: Map<TreeNode, ToolkitNestedPortableTextSpan>,
 ): Array<TreeNode> {
-  return nodes.flatMap((node, index): Array<TreeNode> => {
+  return nodes.flatMap((node): Array<TreeNode> => {
     if (!isPortableTextToolkitSpan(node)) {
       return [node]
     }
@@ -111,135 +141,667 @@ function lowerNodes(
     if (output === 'opaque') {
       return [node]
     }
-    const nodeBefore =
-      writtenBefore(nodes, index, classify, escaped, false) ?? before
-    const nodeAfter =
-      writtenAfter(nodes, index, classify, escaped, false) ?? after
     if (
       node.markType !== CODE_MARK ||
       output !== 'code-span' ||
       holdsOpaqueMark(node, classify)
     ) {
-      const syntax = typeof output === 'object' ? output : undefined
       return [
         {
           ...node,
-          children: lowerNodes(
-            node.children,
-            classify,
-            escaped,
-            syntax ? edgeCodePoint(syntax.opens, 'last') : nodeBefore,
-            syntax ? edgeCodePoint(syntax.closes, 'first') : nodeAfter,
-          ),
+          children: lowerNodes(node.children, classify, kept, loweredFrom),
         },
       ]
     }
     // A code span holding no text has no text to distribute, and every
     // form lowering could give it writes the same bare fence this one
     // does. Leave it as the toolkit built it.
-    if (!node.children.some(holdsText)) {
+    if (!node.children.some(holdsText) || kept.has(node)) {
       return [node]
     }
-    // Lowering writes a mark the reader would not read back as that mark.
-    // Leave the whole code span as the toolkit built it, which is the one
-    // form that adds no characters: the code renderer writes the span's
-    // text and the mark writes nothing at all.
-    if (
-      !loweredMarksFlank(
-        node.children,
-        classify,
-        escaped,
-        nodeBefore,
-        nodeAfter,
-      )
-    ) {
-      return [node]
-    }
-    return distributeCodeMark(node, node.children, node._key, classify)
-  })
-}
-
-/**
- * Whether every flanking-syntax mark that lowering `children` out of a
- * code fence would write lands where GFM reads its delimiters as
- * flanking, and so as that mark.
- *
- * Lowering wraps each run of leaves inside the fence in a fence of its
- * own, so inside the code span a mark's neighbour is always a backtick or
- * another mark's delimiter. Only the code span's own neighbours,
- * `before` and `after`, can be text, and only the outermost marks of the
- * span see them.
- */
-function loweredMarksFlank(
-  children: ReadonlyArray<TreeNode>,
-  classify: ClassifyMark,
-  escaped: EscapedText,
-  before: string | undefined,
-  after: string | undefined,
-): boolean {
-  return children.every((child, index) => {
-    // A mark holding no text writes neither delimiters nor a fence, so
-    // lowering writes nothing where it stands and nothing to read back.
-    if (!isPortableTextToolkitSpan(child) || !child.children.some(holdsText)) {
-      return true
-    }
-    const output = classify(child)
-    const childBefore =
-      writtenBefore(children, index, classify, escaped, true) ?? before
-    const childAfter =
-      writtenAfter(children, index, classify, escaped, true) ?? after
-    const syntax = typeof output === 'object' ? output : undefined
-    if (
-      syntax?.flanking &&
-      !(
-        delimiterFlanks(childBefore, edgeCodePoint(syntax.opens, 'first')) &&
-        delimiterFlanks(childAfter, edgeCodePoint(syntax.closes, 'last'))
-      )
-    ) {
-      return false
-    }
-    return loweredMarksFlank(
-      child.children,
+    return distributeCodeMark(
+      node,
+      node.children,
+      node._key,
       classify,
-      escaped,
-      syntax ? edgeCodePoint(syntax.opens, 'last') : childBefore,
-      syntax ? edgeCodePoint(syntax.closes, 'first') : childAfter,
+      loweredFrom,
     )
   })
 }
 
 /**
- * Whether a delimiter run with `neighbour` on its outer side and a
- * backtick fence on its inner side is flanking, and so read as a
- * delimiter.
+ * The text each leaf is written as once the characters beside `*`
+ * delimiter runs are encoded where they need to be, for every leaf that
+ * changes.
  *
- * A delimiter run is left-flanking when nothing follows it but
- * non-whitespace, and, where that is punctuation, whitespace or
- * punctuation precedes it; right-flanking is the mirror. A fence starts
- * and ends with a backtick, so the inner side is always punctuation and
- * the outer side decides. The start and the end of a line count as
- * whitespace.
+ * GitHub and the package's own reader (markdown-it) read a `*` run as
+ * an em or strong delimiter only when it flanks what it wraps, judged on
+ * the characters written on either side of the whole run, so `**a *b***`
+ * and `*a***b**` read as the marks they were written for while `x**.y**`
+ * and `x* y*z` don't. Where a run doesn't flank, the leaf text beside it
+ * is written as a numeric character reference: a reference reads as the
+ * character it stands for, while its `&` and `;` count as punctuation for
+ * flanking, so `x**.y**` becomes `&#x78;**.y**` and `x* y*z` becomes
+ * `&#x78;*&#x20;y*z`.
  *
- * `neighbour` matching the delimiter's own character would merge the two
- * into one longer run, which reads as neither delimiter.
+ * Only leaf text is encoded, one whole written token at a time (a
+ * backslash escape or a reference already written counts as one token,
+ * and needs no encoding of its own). Syntax, a code span's fence and
+ * whatever a renderer the library did not write puts out are never
+ * touched, so a run that only those could fix is left as it is.
  */
-function delimiterFlanks(
-  neighbour: string | undefined,
-  delimiter: string | undefined,
-): boolean {
-  if (neighbour === undefined) {
-    return true
-  }
-  if (neighbour === delimiter) {
-    return false
-  }
-  return WHITESPACE.test(neighbour) || GFM_PUNCTUATION.test(neighbour)
+export function encodeDelimiterNeighbours(
+  nodes: ReadonlyArray<TreeNode>,
+  classify: ClassifyMark,
+  escaped: EscapedText,
+  hardBreak: string,
+): DelimiterEncoding {
+  const {encodedLeaves, backslashBreaks, underscoredMarks} = planDelimiters(
+    nodes,
+    classify,
+    escaped,
+    hardBreak,
+  )
+  return {encodedLeaves, backslashBreaks, underscoredMarks}
+}
+
+/** What `encodeDelimiterNeighbours` changes. */
+export interface DelimiterEncoding {
+  /** The text of every leaf an encoding changes. */
+  encodedLeaves: Map<ToolkitTextNode, string>
+  /**
+   * Hard breaks to write as a backslash break: a `*` run alone at the
+   * start of a line, followed by `'  \n'`, reads as an empty bullet list
+   * item, and followed by a backslash break it doesn't.
+   */
+  backslashBreaks: Set<ToolkitTextNode>
+  /**
+   * The `em` marks to write with `_`: the ones with a delimiter directly
+   * against a `**` delimiter. Written as `*` there, the two would be one
+   * run of three or more `*`, and the readers pair those by a rule that
+   * doesn't always give the em and the strong back (`***a**b**c***`).
+   */
+  underscoredMarks: Set<ToolkitNestedPortableTextSpan>
 }
 
 /**
- * The character a `code` fence opens and closes with. Lowering wraps
- * every run of leaves inside a code span in a fence of its own, so a mark
- * lowered with it always has one of these on its inner side.
+ * One thing written to the line, as a delimiter run's neighbour sees it:
+ * a token of a leaf's text, a character of a mark's syntax, or a stretch
+ * of output that is never edited (a code span's fence, a hard break, an
+ * inline object, a renderer the library did not write).
+ */
+interface Written {
+  /** The code point a delimiter run after this one sees. */
+  first: string
+  /** The code point a delimiter run before this one sees. */
+  last: string
+  /**
+   * `*` or `~` when this is one bare delimiter character, which joins
+   * the characters like it on either side into one run.
+   */
+  delimiter: string | undefined
+  /** Set for a token of leaf text: the leaf, and the token's index in it. */
+  leaf: {node: ToolkitTextNode; token: number} | undefined
+  /** The written text, for a token of leaf text. */
+  text?: string
+  /** Set for a hard break. */
+  hardBreak?: ToolkitTextNode
+  /** Set for a delimiter character a mark's syntax writes. */
+  syntax:
+    | {mark: ToolkitNestedPortableTextSpan; opens: boolean; holdsText: boolean}
+    | undefined
+}
+
+interface DelimiterPlan extends DelimiterEncoding {
+  /** Marks with a delimiter run that doesn't read even after encoding. */
+  unreadMarks: Set<ToolkitNestedPortableTextSpan>
+}
+
+/**
+ * The break the library's own hard-break renderer writes, the only one
+ * written as a backslash break in its place.
+ */
+const DEFAULT_HARD_BREAK = '  \n'
+
+/**
+ * Plans the encodings with every `em` that touches a `**` written as `_`,
+ * then writes the ones whose `_` can't be made to open or close back as
+ * `*`, until every `_` that is left reads.
+ */
+function planDelimiters(
+  nodes: ReadonlyArray<TreeNode>,
+  classify: ClassifyMark,
+  escaped: EscapedText,
+  hardBreak: string,
+): DelimiterPlan {
+  const underscored = underscoredEms(nodes, classify, escaped, hardBreak)
+  for (;;) {
+    const plan = planWith(nodes, classify, escaped, hardBreak, underscored)
+    const unreadEms = [...plan.unreadMarks].filter((mark) =>
+      underscored.has(mark),
+    )
+    if (unreadEms.length === 0) {
+      return plan
+    }
+    for (const mark of unreadEms) {
+      underscored.delete(mark)
+    }
+  }
+}
+
+function planWith(
+  nodes: ReadonlyArray<TreeNode>,
+  classify: ClassifyMark,
+  escaped: EscapedText,
+  hardBreak: string,
+  underscoredMarks: Set<ToolkitNestedPortableTextSpan>,
+): DelimiterPlan {
+  const {written, tokensByLeaf} = writtenLine(
+    nodes,
+    classify,
+    escaped,
+    hardBreak,
+    underscoredMarks,
+  )
+  // How each leaf token is rewritten: a numeric character reference, or
+  // a backslash escape for a bare `*` or `_` (`escapedPunctuation`).
+  const encoded = new Map<number, 'reference' | 'backslash'>()
+
+  // A bare `*` the escaper left in a leaf (it judged it against the
+  // plain text, where it didn't flank) joins the delimiter run a mark's
+  // syntax writes next to it, and changes which delimiters pair up.
+  // Written as `\*` it stays the leaf's own character.
+  for (const run of delimiterRuns(written)) {
+    if (run.delimiter === '~') {
+      continue
+    }
+    for (let index = run.start; index < run.end; index++) {
+      const item = written[index]!
+      if (item.leaf) {
+        encoded.set(index, 'backslash')
+        written[index] = {...item, first: '\\', delimiter: undefined}
+      }
+    }
+  }
+
+  // The same holds for a bare `*` or `_` between other syntax (`~~*~~`),
+  // where it flanks on both sides and can pair with a mark's delimiter of
+  // the same character further along the line.
+  const syntaxCharacters = new Set(
+    written.filter((item) => item.syntax).map((item) => item.delimiter),
+  )
+  for (const run of delimiterRuns(written, true)) {
+    if (!syntaxCharacters.has(run.delimiter)) {
+      continue
+    }
+    for (let index = run.start; index < run.end; index++) {
+      const item = written[index]!
+      if (item.leaf && !encoded.has(index)) {
+        encoded.set(index, 'backslash')
+        written[index] = {...item, first: '\\', delimiter: undefined}
+      }
+    }
+  }
+
+  const runs = delimiterRuns(written)
+  const unread = new Set<DelimiterRun>()
+
+  // A `*` run at the start of a line, after at most three spaces,
+  // followed by whitespace is a bullet list marker, which `_` never was.
+  // Whitespace leaf text there is encoded; a hard break there is written
+  // as a backslash break.
+  const backslashBreaks = new Set<ToolkitTextNode>()
+  for (const run of runs) {
+    const next = written[run.end]
+    if (
+      run.delimiter !== '*' ||
+      !startsLine(written, run.start) ||
+      next === undefined
+    ) {
+      continue
+    }
+    if (next.leaf && WHITESPACE.test(next.first)) {
+      encoded.set(run.end, 'reference')
+    } else if (next.hardBreak && hardBreak === DEFAULT_HARD_BREAK) {
+      backslashBreaks.add(next.hardBreak)
+    }
+  }
+
+  // A run's neighbours are the only written items whose encoding can
+  // change whether it reads, so encoding one re-judges the runs beside it.
+  const runsBeside = new Map<number, Array<DelimiterRun>>()
+  for (const run of runs) {
+    for (const index of [run.start - 1, run.end]) {
+      runsBeside.set(index, [...(runsBeside.get(index) ?? []), run])
+    }
+  }
+  const queue = [...runs]
+  for (let next = 0; next < queue.length; next++) {
+    const run = queue[next]!
+    const encodings = judgeRun(run, written, encoded)
+    if (encodings === undefined) {
+      unread.add(run)
+      continue
+    }
+    unread.delete(run)
+    for (const index of encodings) {
+      encoded.set(index, 'reference')
+      queue.push(...(runsBeside.get(index) ?? []).filter((r) => r !== run))
+    }
+  }
+
+  // The escaper judged a bare `*` or `_` against the plain text around
+  // it; a reference written beside it is punctuation, which can make it
+  // flank where it didn't (`&#x78;*&#x20;* b*` reads `* b*` as closing
+  // the em early). Escaped, it is literal whatever is beside it.
+  for (const [index, encoding] of [...encoded]) {
+    if (encoding !== 'reference') {
+      continue
+    }
+    for (const beside of [index - 1, index + 1]) {
+      const item = written[beside]
+      if (
+        item?.leaf &&
+        !encoded.has(beside) &&
+        (item.text === '*' || item.text === '_')
+      ) {
+        encoded.set(beside, 'backslash')
+      }
+    }
+  }
+
+  const encodedLeaves = new Map<ToolkitTextNode, string>()
+  for (const [index, encoding] of encoded) {
+    const leaf = written[index]!.leaf!
+    const tokens = tokensByLeaf.get(leaf.node)!
+    const token = tokens[leaf.token]!
+    if (encoding === 'backslash') {
+      tokens[leaf.token] = `\\${token}`
+    } else {
+      // A literal backslash written just before the reference would
+      // escape its `&`, so it gets a backslash of its own.
+      const previous = written[index - 1]
+      const guard =
+        !encoded.has(index - 1) && isBareBackslash(previous) ? '\\' : ''
+      tokens[leaf.token] = guard + numericReference(token)
+    }
+    encodedLeaves.set(leaf.node, tokens.join(''))
+  }
+
+  const unreadMarks = new Set<ToolkitNestedPortableTextSpan>()
+  for (const run of unread) {
+    for (let index = run.start; index < run.end; index++) {
+      const syntax = written[index]!.syntax
+      if (syntax) {
+        unreadMarks.add(syntax.mark)
+      }
+    }
+  }
+  return {encodedLeaves, backslashBreaks, underscoredMarks, unreadMarks}
+}
+
+/**
+ * The `em` marks with a delimiter directly against a `**` delimiter,
+ * judged on the line written with every em as `*`.
+ */
+function underscoredEms(
+  nodes: ReadonlyArray<TreeNode>,
+  classify: ClassifyMark,
+  escaped: EscapedText,
+  hardBreak: string,
+): Set<ToolkitNestedPortableTextSpan> {
+  const {written} = writtenLine(nodes, classify, escaped, hardBreak, new Set())
+  const underscored = new Set<ToolkitNestedPortableTextSpan>()
+  const isStrongStar = (item: Written | undefined) => {
+    const output = item?.syntax ? classify(item.syntax.mark) : undefined
+    return (
+      item?.delimiter === '*' &&
+      typeof output === 'object' &&
+      output.opens === '**'
+    )
+  }
+  written.forEach((item, index) => {
+    if (
+      item.delimiter === '*' &&
+      item.syntax &&
+      isEmSyntax(classify(item.syntax.mark)) &&
+      (isStrongStar(written[index - 1]) || isStrongStar(written[index + 1]))
+    ) {
+      underscored.add(item.syntax.mark)
+    }
+  })
+  return underscored
+}
+
+function isEmSyntax(output: MarkOutput): boolean {
+  return typeof output === 'object' && output.opens === '*'
+}
+
+/**
+ * Everything `nodes` write, in order, as `renderNode` will write it.
+ */
+function writtenLine(
+  nodes: ReadonlyArray<TreeNode>,
+  classify: ClassifyMark,
+  escaped: EscapedText,
+  hardBreak: string,
+  underscored: ReadonlySet<ToolkitNestedPortableTextSpan>,
+): {
+  written: Array<Written>
+  tokensByLeaf: Map<ToolkitTextNode, Array<string>>
+} {
+  const written: Array<Written> = []
+  const tokensByLeaf = new Map<ToolkitTextNode, Array<string>>()
+
+  const fixed = (first: string, last = first) =>
+    written.push({
+      first,
+      last,
+      delimiter: undefined,
+      leaf: undefined,
+      syntax: undefined,
+    })
+
+  const syntax = (
+    text: string,
+    output: MarkSyntax,
+    mark: ToolkitNestedPortableTextSpan,
+    opens: boolean,
+  ) => {
+    if (!output.flanking) {
+      fixed(edgeCodePoint(text, 'first')!, edgeCodePoint(text, 'last')!)
+      return
+    }
+    const holdsTextBelow = mark.children.some(holdsText)
+    for (const char of underscored.has(mark) ? '_' : text) {
+      written.push({
+        first: char,
+        last: char,
+        delimiter: DELIMITER_CHARACTERS.has(char) ? char : undefined,
+        leaf: undefined,
+        syntax: {mark, opens, holdsText: holdsTextBelow},
+      })
+    }
+  }
+
+  const visit = (node: TreeNode): void => {
+    if (isPortableTextToolkitSpan(node)) {
+      const output = classify(node)
+      if (output === 'opaque') {
+        fixed(UNKNOWN_WRITTEN)
+        return
+      }
+      if (output === 'code-span') {
+        fixed(CODE_FENCE)
+        return
+      }
+      if (output === 'nothing') {
+        node.children.forEach(visit)
+        return
+      }
+      syntax(output.opens, output, node, true)
+      node.children.forEach(visit)
+      syntax(output.closes, output, node, false)
+      return
+    }
+    if (!isPortableTextToolkitTextNode(node)) {
+      // An inline object writes text of its own.
+      fixed(UNKNOWN_WRITTEN)
+      return
+    }
+    if (node.text === '') {
+      return
+    }
+    if (node.text === '\n') {
+      written.push({
+        first: edgeCodePoint(hardBreak, 'first') ?? '\n',
+        last: edgeCodePoint(hardBreak, 'last') ?? '\n',
+        delimiter: undefined,
+        leaf: undefined,
+        syntax: undefined,
+        hardBreak: node,
+      })
+      return
+    }
+    const tokens = writtenTokens(escaped(node) ?? node.text)
+    tokensByLeaf.set(node, tokens)
+    tokens.forEach((token, index) => {
+      const plain = Array.from(token).length === 1
+      written.push({
+        first: edgeCodePoint(token, 'first')!,
+        last: edgeCodePoint(token, 'last')!,
+        delimiter: plain && DELIMITER_CHARACTERS.has(token) ? token : undefined,
+        leaf: {node, token: index},
+        text: token,
+        syntax: undefined,
+      })
+    })
+  }
+  nodes.forEach(visit)
+
+  return {written, tokensByLeaf}
+}
+
+/**
+ * The delimiter characters whose runs this module judges: `*`, which
+ * the em and strong renderers write, and `~`, which the strike-through
+ * renderer writes.
+ */
+const DELIMITER_CHARACTERS = new Set(['*', '_', '~'])
+
+/**
+ * Splits a leaf's written text into the tokens a reader sees: a
+ * backslash escape, a character reference, or one code point.
+ */
+function writtenTokens(text: string): Array<string> {
+  const tokens: Array<string> = []
+  let index = 0
+  while (index < text.length) {
+    CHARACTER_REFERENCE.lastIndex = index
+    const codePoint = String.fromCodePoint(text.codePointAt(index)!)
+    const token =
+      (text[index] === '\\' && ASCII_PUNCTUATION.test(text[index + 1] ?? '')
+        ? text.slice(index, index + 2)
+        : CHARACTER_REFERENCE.exec(text)?.[0]) ?? codePoint
+    tokens.push(token)
+    index += token.length
+  }
+  return tokens
+}
+
+const CHARACTER_REFERENCE =
+  /&(?:#[xX][0-9a-fA-F]{1,6}|#[0-9]{1,7}|[a-zA-Z][a-zA-Z0-9]{1,31});/y
+
+/**
+ * Whether `item` is a backslash written bare in leaf text, which escapes
+ * whatever punctuation is written right after it.
+ */
+function isBareBackslash(item: Written | undefined): boolean {
+  return item?.leaf !== undefined && item.text === '\\'
+}
+
+/**
+ * Whether only up to three spaces stand between the start of the line
+ * and the item at `index`, where CommonMark still reads a list marker.
+ */
+function startsLine(written: Array<Written>, index: number): boolean {
+  for (let spaces = 0; spaces <= 3; spaces++) {
+    const previous = written[index - 1 - spaces]
+    if (previous === undefined || previous.last === '\n') {
+      return true
+    }
+    if (previous.leaf === undefined || previous.text !== ' ') {
+      return false
+    }
+  }
+  return false
+}
+
+function numericReference(token: string): string {
+  return `&#x${token.codePointAt(0)!.toString(16).toUpperCase()};`
+}
+
+/** A maximal run of one delimiter character, `written[start]` to `written[end - 1]`. */
+interface DelimiterRun {
+  start: number
+  end: number
+  delimiter: string
+}
+
+/** Every run that holds a delimiter some mark's syntax writes. */
+function delimiterRuns(
+  written: ReadonlyArray<Written>,
+  leavesOnly = false,
+): Array<DelimiterRun> {
+  const runs: Array<DelimiterRun> = []
+  let index = 0
+  while (index < written.length) {
+    const delimiter = written[index]!.delimiter
+    if (delimiter === undefined) {
+      index++
+      continue
+    }
+    let end = index
+    while (written[end]?.delimiter === delimiter) {
+      end++
+    }
+    const slice = written.slice(index, end)
+    if (
+      leavesOnly
+        ? slice.every((item) => item.leaf)
+        : slice.some((item) => item.syntax)
+    ) {
+      runs.push({start: index, end, delimiter})
+    }
+    index = end
+  }
+  return runs
+}
+
+/**
+ * Whether `run` reads as the delimiters its syntax wrote, given what is
+ * encoded so far: the further items to encode if it can be made to read
+ * (none if it reads already), `undefined` if it can't.
+ *
+ * A run that has to open a mark must be left-flanking and one that has
+ * to close a mark right-flanking (CommonMark 0.31.2 section 6.2), under
+ * both readers' definitions of punctuation (`READERS`). Only a `*` run
+ * is ever made to read by encoding: where the inner neighbour is
+ * whitespace it is encoded, and where a word character stands outside
+ * punctuation the word character is. A `~` run is only judged: the
+ * strike-through it writes is read as written or not at all.
+ */
+function judgeRun(
+  run: DelimiterRun,
+  written: ReadonlyArray<Written>,
+  encoded: ReadonlyMap<number, 'reference' | 'backslash'>,
+): Array<number> | undefined {
+  const items = written.slice(run.start, run.end)
+  const delimiters = items.filter((item) => item.syntax?.holdsText)
+  const opens = delimiters.some((item) => item.syntax!.opens)
+  const closes = delimiters.some((item) => !item.syntax!.opens)
+  if (!opens && !closes) {
+    return []
+  }
+  // Leaf text that joins the run changes its length, and so which
+  // delimiters pair up; GitHub reads a `~` run longer than two as no
+  // strike-through at all.
+  if (
+    items.some((item) => item.leaf) ||
+    (run.delimiter === '~' && items.length !== 2)
+  ) {
+    return undefined
+  }
+
+  const before = run.start - 1
+  const after = run.end
+  const encodings: Array<number> = []
+  const isEncoded = (index: number) =>
+    encoded.has(index) || encodings.includes(index)
+  const neighbour = (index: number, side: 'first' | 'last') => {
+    if (encoded.get(index) === 'reference' || encodings.includes(index)) {
+      return side === 'first' ? '&' : ';'
+    }
+    return written[index]?.[side]
+  }
+
+  for (;;) {
+    const previous = neighbour(before, 'last')
+    const next = neighbour(after, 'first')
+    // A literal backslash right before the run escapes its first `*`.
+    const escapesRun = !isEncoded(before) && isBareBackslash(written[before])
+    const underscore = run.delimiter === '_'
+    const opensFail =
+      opens &&
+      !READERS.every(
+        (r) =>
+          isLeftFlanking(previous, next, r) &&
+          (!underscore || !isRightFlanking(previous, next, r) || r(previous)),
+      )
+    const closesFail =
+      closes &&
+      !READERS.every(
+        (r) =>
+          isRightFlanking(previous, next, r) &&
+          (!underscore || !isLeftFlanking(previous, next, r) || r(next)),
+      )
+    if (!escapesRun && !opensFail && !closesFail) {
+      return encodings
+    }
+    const target = escapesRun
+      ? before
+      : opensFail && isWhitespace(next)
+        ? after
+        : closesFail && isWhitespace(previous)
+          ? before
+          : opensFail
+            ? before
+            : after
+    if (run.delimiter === '~' || !written[target]?.leaf || isEncoded(target)) {
+      return undefined
+    }
+    encodings.push(target)
+  }
+}
+
+/**
+ * The two readers a delimiter has to read in: GitHub, which counts
+ * ASCII punctuation and Unicode `P` (Punctuation) as punctuation, and
+ * markdown-it, which counts Unicode `S` (Symbol) too. GitHub reads
+ * `a*©b*` as em and markdown-it doesn't, so a run flanks here only if it
+ * flanks for both.
+ */
+const READERS = [GFM_PUNCTUATION_TEST, MARKDOWN_IT_PUNCTUATION_TEST]
+
+function isLeftFlanking(
+  previous: string | undefined,
+  next: string | undefined,
+  isPunctuation: (char: string | undefined) => boolean,
+): boolean {
+  return (
+    !isWhitespace(next) &&
+    (!isPunctuation(next) || isWhitespace(previous) || isPunctuation(previous))
+  )
+}
+
+function isRightFlanking(
+  previous: string | undefined,
+  next: string | undefined,
+  isPunctuation: (char: string | undefined) => boolean,
+): boolean {
+  return (
+    !isWhitespace(previous) &&
+    (!isPunctuation(previous) || isWhitespace(next) || isPunctuation(next))
+  )
+}
+
+/** The start and the end of a line count as whitespace. */
+function isWhitespace(char: string | undefined): boolean {
+  return char === undefined || WHITESPACE.test(char)
+}
+
+/**
+ * The character a `code` fence opens and closes with.
  */
 const CODE_FENCE = '`'
 
@@ -251,161 +813,38 @@ const CODE_FENCE = '`'
  */
 const UNKNOWN_WRITTEN = '\0'
 
+/**
+ * Whitespace for both readers. JavaScript's `\s` covers each reader's
+ * own set, and a character only one of them counts is safer treated as
+ * whitespace: it gets encoded where it would stop a delimiter reading.
+ */
 const WHITESPACE = /\s/
 
 /**
  * The characters GFM counts as punctuation when deciding whether a
  * delimiter run flanks: the ASCII punctuation set, and every character in
  * a Unicode `P` (Punctuation) category. The `S` (Symbol) categories are
- * not in it, as GitHub shows: `+~~b~~+` is struck through (`+` is ASCII
- * punctuation) while `\u00a9~~b~~\u00a9` is not.
+ * not in it, as GitHub shows: `a~~.b~~` is not struck through (`.` is
+ * punctuation beside a letter) while `a~~©b~~` is, and `a*©b*`
+ * is em.
  */
 const GFM_PUNCTUATION = /^(?:[!-/:-@[-`{-~]|\p{P})$/u
 
 /**
- * The last code point written before `nodes[index]`, or `undefined` when
- * nothing before it writes anything.
- *
- * Set `insideCodeSpan` for nodes sitting inside a `code` mark being
- * lowered: there every leaf ends up inside a fence of its own, so it
- * writes a backtick rather than its own text.
+ * markdown-it's punctuation: GFM's, and the Unicode `S` (Symbol)
+ * categories as well, so it leaves `a*©b*` as plain text.
  */
-function writtenBefore(
-  nodes: ReadonlyArray<TreeNode>,
-  index: number,
-  classify: ClassifyMark,
-  escaped: EscapedText,
-  insideCodeSpan: boolean,
-): string | undefined {
-  for (let before = index - 1; before >= 0; before--) {
-    const written = writtenBy(
-      nodes[before]!,
-      classify,
-      escaped,
-      insideCodeSpan,
-      'last',
-    )
-    if (written !== undefined) {
-      return written
-    }
-  }
-  return undefined
+const MARKDOWN_IT_PUNCTUATION = /^(?:[!-/:-@[-`{-~]|\p{P}|\p{S})$/u
+
+function GFM_PUNCTUATION_TEST(char: string | undefined): boolean {
+  return char !== undefined && GFM_PUNCTUATION.test(char)
 }
 
-/** The first code point written after `nodes[index]`, mirroring `writtenBefore`. */
-function writtenAfter(
-  nodes: ReadonlyArray<TreeNode>,
-  index: number,
-  classify: ClassifyMark,
-  escaped: EscapedText,
-  insideCodeSpan: boolean,
-): string | undefined {
-  for (let after = index + 1; after < nodes.length; after++) {
-    const written = writtenBy(
-      nodes[after]!,
-      classify,
-      escaped,
-      insideCodeSpan,
-      'first',
-    )
-    if (written !== undefined) {
-      return written
-    }
-  }
-  return undefined
-}
-
-/**
- * The first or last code point `node` writes, or `undefined` when it
- * writes nothing.
- *
- * A leaf answers from its text as written, escapes included: a
- * backslash escape is part of what sits next to a delimiter, and a
- * leaf's first or last character is not always the raw text's.
- */
-function writtenBy(
-  node: TreeNode,
-  classify: ClassifyMark,
-  escaped: EscapedText,
-  insideCodeSpan: boolean,
-  end: 'first' | 'last',
-): string | undefined {
-  if (!isPortableTextToolkitSpan(node)) {
-    if (!holdsText(node)) {
-      return undefined
-    }
-    if (insideCodeSpan) {
-      return CODE_FENCE
-    }
-    return isPortableTextToolkitTextNode(node)
-      ? writtenEdge(escaped(node) ?? node.text, end)
-      : // An inline object writes text of its own.
-        UNKNOWN_WRITTEN
-  }
-  if (!node.children.some(holdsText)) {
-    // Whatever it would write around nothing is dropped with its text.
-    return undefined
-  }
-  const output = classify(node)
-  if (output === 'opaque') {
-    return UNKNOWN_WRITTEN
-  }
-  if (output === 'code-span') {
-    return CODE_FENCE
-  }
-  if (output === 'nothing') {
-    return end === 'last'
-      ? writtenBefore(
-          node.children,
-          node.children.length,
-          classify,
-          escaped,
-          insideCodeSpan,
-        )
-      : writtenAfter(node.children, -1, classify, escaped, insideCodeSpan)
-  }
-  return edgeCodePoint(end === 'last' ? output.closes : output.opens, end)
-}
-
-/**
- * The first or last code point of a leaf's escaped text, as GFM reads it.
- *
- * A backslash escapes only when ASCII punctuation follows it and an even
- * number of backslashes precede it. At the end of the text that is the
- * last two characters; at the start it is the first two. The escaped
- * character is literal punctuation, so a backslash is returned for it:
- * punctuation that is never a delimiter character, which keeps it from
- * merging into a delimiter run. Any other backslash is the written edge itself, and
- * so is an entity reference's `&` or `;`.
- */
-function writtenEdge(text: string, end: 'first' | 'last'): string | undefined {
-  const point = edgeCodePoint(text, end)
-  if (point === undefined) {
-    return undefined
-  }
-  if (end === 'first') {
-    return point === '\\' && ASCII_PUNCTUATION.test(text[1] ?? '')
-      ? ESCAPED_PUNCTUATION
-      : point
-  }
-  if (!ASCII_PUNCTUATION.test(point)) {
-    return point
-  }
-  let backslashes = 0
-  for (let i = text.length - 2; i >= 0 && text[i] === '\\'; i--) {
-    backslashes++
-  }
-  return backslashes % 2 === 1 ? ESCAPED_PUNCTUATION : point
+function MARKDOWN_IT_PUNCTUATION_TEST(char: string | undefined): boolean {
+  return char !== undefined && MARKDOWN_IT_PUNCTUATION.test(char)
 }
 
 const ASCII_PUNCTUATION = /^[!-/:-@[-`{-~]$/
-
-/**
- * Stands in for a character written as a backslash escape: literal ASCII
- * punctuation, which flanks like any punctuation but is never the
- * delimiter character, so it cannot join a delimiter run.
- */
-const ESCAPED_PUNCTUATION = '\\'
 
 /** The first or last full code point of `text`, surrogate pair included. */
 function edgeCodePoint(
@@ -440,6 +879,7 @@ function distributeCodeMark(
   children: ReadonlyArray<TreeNode>,
   spanKey: string | undefined,
   classify: ClassifyMark,
+  loweredFrom: Map<TreeNode, ToolkitNestedPortableTextSpan>,
 ): Array<TreeNode> {
   const lowered: Array<TreeNode> = []
   let run: Array<TreeNode> = []
@@ -463,15 +903,18 @@ function distributeCodeMark(
         continue
       }
       flushRun()
-      lowered.push({
+      const mark = {
         ...child,
         children: distributeCodeMark(
           codeNode,
           child.children,
           child._key ?? spanKey,
           classify,
+          loweredFrom,
         ),
-      })
+      }
+      loweredFrom.set(mark, codeNode)
+      lowered.push(mark)
       continue
     }
     run.push(child)

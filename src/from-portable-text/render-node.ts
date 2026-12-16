@@ -18,6 +18,7 @@ import type {
   TypedObject,
 } from '@portabletext/types'
 import {
+  encodeDelimiterNeighbours,
   findTouchingCodeSpans,
   lowerCodeMarks,
   type MarkOutput,
@@ -79,12 +80,12 @@ const HEADING_STYLES = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
  * map, `code`, the link renderer and the pass-through fallback aside, is
  * a consumer's, and what it writes cannot be known without running it.
  *
- * `**`, `_` and `~~` are delimiter runs GFM reads as a mark only where
+ * `*`, `**` and `~~` are delimiter runs GFM reads as a mark only where
  * they flank what they wrap; `<u>` is an HTML tag, read wherever it is
  * written.
  */
 const LIBRARY_MARK_SYNTAX: ReadonlyMap<unknown, MarkSyntax> = new Map([
-  [DefaultEmRenderer, {opens: '_', closes: '_', flanking: true}],
+  [DefaultEmRenderer, {opens: '*', closes: '*', flanking: true}],
   [DefaultStrongRenderer, {opens: '**', closes: '**', flanking: true}],
   [DefaultStrikeThroughRenderer, {opens: '~~', closes: '~~', flanking: true}],
   [DefaultUnderlineRenderer, {opens: '<u>', closes: '</u>', flanking: false}],
@@ -130,6 +131,10 @@ export const createRenderNode = (
   // backslash break keeps the line non-blank.
   const backslashBreakNodes = new WeakSet<ToolkitTextNode>()
 
+  // The `em` marks written with `_` because one of their delimiters sits
+  // against a `**`; every other em is written with `*`.
+  const underscoredEms = new WeakSet<ToolkitNestedPortableTextSpan>()
+
   // `renderListItem` renders a styled item through a copy of the block
   // (with `listItem` stripped, to avoid recursing back into itself), so a
   // degradation reported on that copy could not be re-found in the input
@@ -153,7 +158,8 @@ export const createRenderNode = (
   // something with no newline of its own (eg `() => '<br />'`), in which
   // case a `\n` inside a span's text is not a real line boundary in the
   // rendered output, and `planLeafEscaping` needs to know that up front.
-  const hardBreakOutputHasNewline = renderers.hardBreak().includes('\n')
+  const hardBreakOutput = renderers.hardBreak()
+  const hardBreakOutputHasNewline = hardBreakOutput.includes('\n')
 
   let currentTagBreak: 'heading' | 'cell' | undefined
 
@@ -194,9 +200,23 @@ export const createRenderNode = (
     currentTextBlock = reportedNodeAliases.get(node) ?? node
     // Both transforms move and re-parent leaves, never rebuild them, so
     // the escaping planned above (keyed by leaf identity) still lines up.
-    const children = lowerCodeMarks(tree, classifyMark, (leaf) =>
-      escapedTextByNode.get(leaf),
-    )
+    const escapedText = (leaf: ToolkitTextNode) => escapedTextByNode.get(leaf)
+    const hardBreak =
+      currentTagBreak === undefined
+        ? hardBreakOutput
+        : tagHardBreak(currentTagBreak === 'cell')
+    const children = lowerCodeMarks(tree, classifyMark, escapedText, hardBreak)
+    const {encodedLeaves, backslashBreaks, underscoredMarks} =
+      encodeDelimiterNeighbours(children, classifyMark, escapedText, hardBreak)
+    for (const [leaf, text] of encodedLeaves) {
+      escapedTextByNode.set(leaf, text)
+    }
+    for (const leaf of backslashBreaks) {
+      backslashBreakNodes.add(leaf)
+    }
+    for (const mark of underscoredMarks) {
+      underscoredEms.add(mark)
+    }
     for (const run of findTouchingCodeSpans(children, classifyMark)) {
       mergedCodeSpanText.set(run.target, run.text)
       for (const absorbed of run.absorbed) {
@@ -479,6 +499,10 @@ export const createRenderNode = (
     const children = node.children.map((child, childIndex) =>
       renderNode({node: child, index: childIndex, isInline: true, renderNode}),
     )
+
+    if (underscoredEms.has(node) && span === DefaultEmRenderer) {
+      return `_${children.join('')}_`
+    }
 
     return span({
       text: mergedCodeSpanText.get(node) ?? spanToPlainText(node),

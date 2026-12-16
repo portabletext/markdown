@@ -49,10 +49,11 @@ const markdown = portableTextToMarkdown([
 ])
 ```
 
+<!-- prettier-ignore -->
 ```md
 # Hello World
 
-This is **bold** and _italic_ text with a [link](https://example.com).
+This is **bold** and *italic* text with a [link](https://example.com).
 
 - First item
 - Second item
@@ -74,7 +75,7 @@ The conversion is driven by **Renderers**: functions that render Portable Text e
 |                     | `h1`–`h6`         | Headings                          | `# `–`###### `           |
 |                     | `blockquote`      | Blockquotes                       | `> {children}`           |
 | `marks`             | `strong`          | Bold text                         | `**{children}**`         |
-|                     | `em`              | Italic text                       | `_{children}_`           |
+|                     | `em`              | Italic text                       | `*{children}*`           |
 |                     | `code`            | Inline code                       | `` `{children}` ``       |
 |                     | `underline`       | Underlined text                   | `<u>{children}</u>`      |
 |                     | `strike-through`  | Strikethrough                     | `~~{children}~~`         |
@@ -86,6 +87,8 @@ The conversion is driven by **Renderers**: functions that render Portable Text e
 | `unknownBlockStyle` |                   | Unknown block styles              | `{children}`             |
 | `unknownListItem`   |                   | Unknown list item types           | `- {children}`           |
 | `unknownMark`       |                   | Unknown marks                     | `{children}`             |
+
+Where an `em` shares an edge with `strong`, the default `em` renderer's output is written with `_` instead of `*` (`**a _b_**`, not `**a *b***`), because GitHub reads a run of three or more `*` by a rule that can pair them the wrong way round.
 
 Unknown types render as JSON code blocks by default; unknown styles, list items, and marks pass through their children.
 
@@ -325,6 +328,6 @@ Each `SerializeDegradation` carries `type` (`annotation-dropped`, `decorator-dro
 
 Providing your own renderer for the affected construct (a custom `unknownMark`, `unknownBlockStyle`, or `unknownListItem`, or a `listItem` map covering every kind the document uses) suppresses the report for that construct: `onDegradation` only fires for fallbacks the library's own default renderers produced. `list-item-fallback` never fires under the default configuration, since the default `listItem` renderer already covers every kind. It only fires behind a consumer-supplied partial `listItem` map.
 
-`code-spans-merged` is the one type that isn't about a missing renderer. Markdown reads two touching code spans as a single code span holding the backticks between them, so two `code` spans with nothing written between them have no Markdown form that keeps them apart. They're written as one code span, which keeps the text and loses the boundary. Marks that write syntax of their own (`strong`, `em`, `strike-through`, `underline`, a link) keep the code spans they wrap apart when they hold text and the syntax can be written where it lands, so this only fires when what sits between the two spans writes nothing: empty text, a mark holding nothing but empty text, a mark whose renderer passes its children straight through, or a `strong`, `em` or `strike-through` mark whose `**`, `_` or `~~` the surrounding text would stop GFM from reading as that mark (see [Round-trip behavior](./round-trip.md)). Both the merge and the report are limited to the library's own mark renderers: a mark you registered a renderer for writes whatever that renderer returns, which can't be known without running it, so it ends the run instead and the code spans around it are written as they always were.
+`code-spans-merged` is the one type that isn't about a missing renderer. Markdown reads two touching code spans as a single code span holding the backticks between them, so two `code` spans with nothing written between them have no Markdown form that keeps them apart. They're written as one code span, which keeps the text and loses the boundary. Marks that write syntax of their own (`strong`, `em`, `strike-through`, `underline`, a link) keep the code spans they wrap apart when they hold text and the syntax can be written where it lands, so this only fires when what sits between the two spans writes nothing: empty text, a mark holding nothing but empty text, a mark whose renderer passes its children straight through, or a `strong`, `em` or `strike-through` mark whose `*`, `**`, `_` or `~~` the surrounding text would stop GFM from reading as that mark (see [Round-trip behavior](./round-trip.md)). Both the merge and the report are limited to the library's own mark renderers: a mark you registered a renderer for writes whatever that renderer returns, which can't be known without running it, so it ends the run instead and the code spans around it are written as they always were.
 
 `applyMarkdownEdit`'s `serialize` option doesn't accept `onDegradation`: it serializes `storedPortableText` only for internal alignment, never `editedMarkdown` itself, so there's nothing there for a caller to observe losses in.
