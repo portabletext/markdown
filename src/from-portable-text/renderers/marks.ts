@@ -7,7 +7,7 @@ import type {PortableTextMarkRenderer} from '../types'
  * @public
  */
 export const DefaultEmRenderer: PortableTextMarkRenderer = ({children}) =>
-  `_${children}_`
+  `*${children}*`
 
 /**
  * @public

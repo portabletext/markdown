@@ -1,13 +1,13 @@
 # Markdown to Portable Text: A Complete Guide
 
-Converting markdown to Portable Text is a **powerful** way to bridge the gap between _simple text formatting_ and **_structured content_**.
+Converting markdown to Portable Text is a **powerful** way to bridge the gap between *simple text formatting* and **_structured content_**.
 
 ## Why Portable Text?
 
-Portable Text is a **specification** for _rich text_ that is:
+Portable Text is a **specification** for *rich text* that is:
 
 - Platform **agnostic**
-- **Structured** and _queryable_
+- **Structured** and *queryable*
 - Designed for **_modern content workflows_**
 
 Visit [https://portabletext.org](https://portabletext.org) for more information, or check out the [official documentation](https://github.com/portabletext/portabletext "Portable Text Spec").
@@ -18,7 +18,7 @@ Visit [https://portabletext.org](https://portabletext.org) for more information,
 
 ### Text Formatting
 
-You can use **bold text**, _italic text_, `inline code`, and even ~~strikethrough~~ text. The parser handles **_nested formatting_** gracefully, including **_bold and italic_** combined.
+You can use **bold text**, *italic text*, `inline code`, and even ~~strikethrough~~ text. The parser handles **_nested formatting_** gracefully, including **_bold and italic_** combined.
 
 Here's some `code with **bold inside**` and **text with `code inside`** to test edge cases.
 
@@ -67,7 +67,7 @@ Nested blockquotes are supported:
 #### Unordered Lists
 
 - **Bold item** in a list
-- _Italic item_ with [a link](https://example.com)
+- *Italic item* with [a link](https://example.com)
 - Item with `inline code`
    - Nested item one
    - Nested item two
@@ -109,7 +109,7 @@ Feature support matrix:
 | --- | --- | --- | --- |
 | Paragraphs | ✓ | ✓ | Full support |
 | **Bold** | ✓ | ✓ | Including nested |
-| _Italic_ | ✓ | ✓ | Works everywhere |
+| *Italic* | ✓ | ✓ | Works everywhere |
 | `Code` | ✓ | ✓ | Inline and blocks |
 | Links | ✓ | ✓ | All types supported |
 | Images | \~ | ✓ | Block and inline |
@@ -144,18 +144,18 @@ They create visual breaks in the content.
 
 This paragraph contains **bold with _italic inside_** and _italic with **bold inside**_ to test proper nesting.
 
-You can also have **bold with `code`** and _italic with `code`_ and even `code with **bold** and _italic_` (though the formatting inside code should be preserved as-is).
+You can also have **bold with `code`** and *italic with `code`* and even `code with **bold** and _italic_` (though the formatting inside code should be preserved as-is).
 
 ### Links with Formatting
 
-Here's a [**bold link**](https://example.com) and an [_italic link_](https://example.com) and even a [`code link`](https://example.com).
+Here's a [**bold link**](https://example.com) and an [*italic link*](https://example.com) and even a [`code link`](https://example.com).
 
 ### Complex List Items
 
-- Item with **bold**, _italic_, and `code`
+- Item with **bold**, *italic*, and `code`
 - Item with a [link to **bold** content](https://example.com "Link Title")
 - Item with an inline image ![small icon](https://example.com/icon.png) in the middle
-   - Nested **bold item** with _italic_ and `code`
+   - Nested **bold item** with *italic* and `code`
    - Another nested item
 
 ### Line Breaks
@@ -215,7 +215,7 @@ Raw URLs like [https://example.com](https://example.com) (without angle brackets
 
 ## Conclusion
 
-This document demonstrates the **comprehensive** support for _markdown features_ in the `markdown-to-portable-text` converter. With proper handling of:
+This document demonstrates the **comprehensive** support for *markdown features* in the `markdown-to-portable-text` converter. With proper handling of:
 
 - All basic formatting
 - Complex nesting
@@ -232,4 +232,4 @@ The result is **_robust, reliable_** content transformation that preserves both 
 
 **Happy converting!** 🎉
 
-_Last updated: 2025_
+*Last updated: 2025*

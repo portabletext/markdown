@@ -1711,7 +1711,7 @@ describe(applyMarkdownEdit.name, () => {
     const markdown = portableTextToMarkdown(structuredClone(stored))
       .replace('foo', 'FOO')
       .replace('baz ', 'BAZ')
-      .replace('_qux_', '')
+      .replace('*qux*', '')
     expect(
       applyMarkdownEdit(stored, markdown, {deserialize: {keyGenerator}}),
     ).toEqual([
