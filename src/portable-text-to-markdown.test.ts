@@ -6238,6 +6238,279 @@ describe(portableTextToMarkdown.name, () => {
       )
     })
 
+    describe('a line break that ends bold, italic or strike-through', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const span = (text: string, marks: Array<string> = []) => ({
+        _type: 'span',
+        _key: keyGenerator(),
+        text,
+        marks,
+      })
+      const block = (
+        children: Array<ReturnType<typeof span>>,
+        markDefs: Array<Record<string, string>> = [],
+        extra: Record<string, unknown> = {},
+      ) => ({
+        _type: 'block',
+        _key: keyGenerator(),
+        style: 'normal',
+        markDefs,
+        children,
+        ...extra,
+      })
+      // The text and marks a reader finds in the markdown, with link marks
+      // named by their href.
+      const readBack = (markdown: string) =>
+        markdownToPortableText(markdown).map((node) => {
+          const {children = [], markDefs = []} = node as unknown as {
+            children?: Array<{text: string; marks?: Array<string>}>
+            markDefs?: Array<{_key: string; href?: string}>
+          }
+          return children.map((child) => [
+            child.text,
+            (child.marks ?? []).map(
+              (mark) => markDefs.find((def) => def._key === mark)?.href ?? mark,
+            ),
+          ])
+        })
+
+      test.each(['em', 'strong', 'strike-through'])(
+        '%s ending in a line break is closed before the break',
+        (mark) => {
+          const delimiter = {'em': '*', 'strong': '**', 'strike-through': '~~'}[
+            mark
+          ]
+          const markdown = portableTextToMarkdown([
+            block([span('foo\n', [mark]), span('after')]),
+          ])
+          expect(markdown).toBe(`${delimiter}foo${delimiter}  \nafter`)
+          expect(readBack(markdown)).toEqual([
+            [
+              ['foo', [mark]],
+              ['\nafter', []],
+            ],
+          ])
+        },
+      )
+
+      test('em with a break at the end of the block', () => {
+        const markdown = portableTextToMarkdown([
+          block([span('foo\n', ['em'])]),
+        ])
+        expect(markdown).toBe('*foo*  \n')
+        expect(readBack(markdown)).toEqual([[['foo', ['em']]]])
+      })
+
+      test('em holding only a line break', () => {
+        const markdown = portableTextToMarkdown([
+          block([span('a'), span('\n', ['em']), span('after')]),
+        ])
+        expect(markdown).toBe('a  \nafter')
+        expect(readBack(markdown)).toEqual([[['a\nafter', []]]])
+      })
+
+      test('em holding strong that ends in a line break', () => {
+        const markdown = portableTextToMarkdown([
+          block([
+            span('a', ['em']),
+            span('foo\n', ['em', 'strong']),
+            span('after'),
+          ]),
+        ])
+        expect(markdown).toBe('_a**foo**_  \nafter')
+        expect(readBack(markdown)).toEqual([
+          [
+            ['a', ['em']],
+            ['foo', ['em', 'strong']],
+            ['\nafter', []],
+          ],
+        ])
+      })
+
+      test('a line break stays inside a link that holds the emphasis', () => {
+        const markdown = portableTextToMarkdown([
+          block(
+            [span('foo\n', ['em', 'l1']), span('after')],
+            [{_key: 'l1', _type: 'link', href: 'https://example.com'}],
+          ),
+        ])
+        expect(markdown).toBe('[*foo*  \n](https://example.com)after')
+        expect(readBack(markdown)).toEqual([
+          [
+            ['foo', ['https://example.com', 'em']],
+            ['\n', ['https://example.com']],
+            ['after', []],
+          ],
+        ])
+      })
+
+      test('a line break inside a link stays inside it when emphasis holds the link', () => {
+        const markdown = portableTextToMarkdown([
+          block(
+            [span('x', ['em']), span('foo\n', ['em', 'l1']), span('after')],
+            [{_key: 'l1', _type: 'link', href: 'https://example.com'}],
+          ),
+        ])
+        expect(markdown).toBe('*x[foo  \n](https://example.com)*&#x61;fter')
+        expect(readBack(markdown)).toEqual([
+          [
+            ['x', ['em']],
+            ['foo\n', ['em', 'https://example.com']],
+            ['after', []],
+          ],
+        ])
+      })
+
+      test('the break after emphasis ends a list item without a stray marker', () => {
+        const markdown = portableTextToMarkdown([
+          block([span('foo\n\n', ['em'])], [], {listItem: 'number', level: 1}),
+          block([span('bar')], [], {listItem: 'number', level: 1}),
+        ])
+        expect(markdown).toBe('1. *foo*  \n  \n\n2. bar')
+        expect(readBack(markdown)).toEqual([[['foo', ['em']]], [['bar', []]]])
+      })
+
+      test('a heading keeps its break tag inside the emphasis', () => {
+        expect(
+          portableTextToMarkdown([
+            {...block([span('foo\n', ['em']), span('after')]), style: 'h2'},
+          ]),
+        ).toBe('## *foo<br>*&#x61;fter')
+      })
+
+      test('a table cell keeps its break tag inside the emphasis', () => {
+        expect(
+          portableTextToMarkdown([
+            {
+              _type: 'table',
+              headerRows: 1,
+              rows: [
+                {
+                  _type: 'row',
+                  cells: [
+                    {
+                      _type: 'cell',
+                      value: [block([span('foo\n', ['em']), span('after')])],
+                    },
+                  ],
+                },
+              ],
+            },
+          ]),
+        ).toBe('| *foo<br />*&#x61;fter |\n| --- |')
+      })
+
+      test('a decorator dropped from emphasis that holds no text is still reported', () => {
+        const onDegradation = vi.fn()
+        const markdown = portableTextToMarkdown(
+          [
+            block([
+              span('', ['em', 'highlight']),
+              span('\n', ['em']),
+              span('after'),
+            ]),
+          ],
+          {onDegradation},
+        )
+        expect(markdown).toBe('  \nafter')
+        expect(
+          onDegradation.mock.calls[0]?.[0].degradations.map(
+            (degradation: {type: string}) => degradation.type,
+          ),
+        ).toEqual(['decorator-dropped'])
+      })
+
+      test('the break moves out past a dropped decorator that holds no text', () => {
+        const markdown = portableTextToMarkdown([
+          block([
+            span('foo\n', ['em']),
+            span('', ['em', 'highlight']),
+            span('after'),
+          ]),
+        ])
+        expect(markdown).toBe('*foo*  \nafter')
+      })
+
+      test('empty bold left inside the emphasis writes no delimiters', () => {
+        expect(
+          portableTextToMarkdown([
+            block([
+              span('', ['em', 'strong']),
+              span('\n', ['em']),
+              span('after'),
+            ]),
+          ]),
+        ).toBe('  \nafter')
+      })
+
+      test('empty bold after the break writes no delimiters', () => {
+        expect(
+          portableTextToMarkdown([
+            block([
+              span('foo\n', ['em']),
+              span('', ['em', 'strong']),
+              span('after'),
+            ]),
+          ]),
+        ).toBe('*foo*  \nafter')
+      })
+
+      test('the break stays inside the emphasis before a dropped decorator holding a link', () => {
+        expect(
+          portableTextToMarkdown([
+            block(
+              [
+                span('foo\n', ['em']),
+                span('', ['em', 'highlight', 'l1']),
+                span('after'),
+              ],
+              [{_key: 'l1', _type: 'link', href: 'https://example.com'}],
+            ),
+          ]),
+        ).toBe(
+          portableTextToMarkdown([
+            block(
+              [span('foo\n', ['em']), span('', ['em', 'l1']), span('after')],
+              [{_key: 'l1', _type: 'link', href: 'https://example.com'}],
+            ),
+          ]),
+        )
+      })
+
+      test('the break stays inside the emphasis before a dropped decorator holding a custom mark', () => {
+        const markdown = portableTextToMarkdown(
+          [
+            block([
+              span('foo\n', ['em']),
+              span('', ['em', 'highlight', 'custom']),
+              span('after'),
+            ]),
+          ],
+          {marks: {custom: () => 'CUSTOM'}},
+        )
+        expect(markdown).not.toContain('*foo*')
+        expect(markdown).toContain('CUSTOM')
+      })
+
+      test('a custom break without a newline stays inside the emphasis', () => {
+        expect(
+          portableTextToMarkdown(
+            [block([span('foo\n', ['em']), span('after')])],
+            {hardBreak: () => '<br />'},
+          ),
+        ).toBe('*foo<br />*&#x61;fter')
+      })
+
+      test('a custom break that ends in text stays inside the emphasis', () => {
+        expect(
+          portableTextToMarkdown(
+            [block([span('foo\n', ['em']), span('after')])],
+            {hardBreak: () => '\nVISIBLE'},
+          ),
+        ).toBe('*foo\nVISIBLE*after')
+      })
+    })
+
     test("an empty line between hard breaks keeps the default break when dropping the previous list item's backslash break turns this item into a continuation", () => {
       const keyGenerator = createTestKeyGenerator()
       const portableText = [
@@ -6275,11 +6548,11 @@ describe(portableTextToMarkdown.name, () => {
         },
       ]
       expect(portableTextToMarkdown(portableText)).toBe(
-        '1. *foo  \n  \n*\n2. bar  \n\\\nbaz',
+        '1. *foo*  \n  \n\n2. bar  \n\\\nbaz',
       )
     })
 
-    test("an empty line between hard breaks keeps the default break around strong text when dropping the previous list item's backslash break turns this item into a continuation", () => {
+    test("an empty line between hard breaks uses backslash breaks around strong text when dropping the previous list item's backslash break turns this item into a continuation", () => {
       const keyGenerator = createTestKeyGenerator()
       const portableText = [
         {
@@ -6316,7 +6589,7 @@ describe(portableTextToMarkdown.name, () => {
         },
       ]
       expect(portableTextToMarkdown(portableText)).toBe(
-        '1. **foo  \n  \n**\n2. bar  \n  \nbaz',
+        '1. **foo**  \n  \n\n2. bar  \n\\\nbaz',
       )
     })
 
