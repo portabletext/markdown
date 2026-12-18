@@ -326,10 +326,10 @@ markdownToPortableText(markdown, {
   // Custom key generator for blocks and spans
   keyGenerator: () => nanoid(),
 
-  // Configure how inline HTML is handled (default: 'skip')
+  // Configure how inline HTML is handled (default: 'text')
   html: {
-    // 'skip' ignores inline HTML, 'text' converts it to plain text
-    inline: 'skip',
+    // 'text' keeps inline HTML as plain text, 'skip' removes the tags
+    inline: 'text',
   },
 })
 ```

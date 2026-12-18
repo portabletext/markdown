@@ -151,13 +151,8 @@ const schema = compileSchema(defineSchema({styles: [{name: 'normal'}]}))
 export function importStrict(markdown: string) {
   return markdownToPortableText(markdown, {
     schema,
-    onDegradation: ({degradations, message}) => {
-      const lossy = degradations.filter(
-        (degradation) => degradation.type !== 'inline-html-dropped',
-      )
-      if (lossy.length > 0) {
-        throw new Error(message)
-      }
+    onDegradation: ({message}) => {
+      throw new Error(message)
     },
   })
 }

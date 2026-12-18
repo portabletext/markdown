@@ -36,9 +36,6 @@ describe('example document (advanced)', () => {
     const keyGenerator = createTestKeyGenerator()
     const blocks = markdownToPortableText(exampleDocumentMarkdown, {
       keyGenerator,
-      html: {
-        inline: 'text',
-      },
     })
     const markdown = portableTextToMarkdown(blocks, {
       hardBreak: () => '<br />\n',

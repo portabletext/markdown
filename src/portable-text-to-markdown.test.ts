@@ -12822,7 +12822,12 @@ describe(portableTextToMarkdown.name, () => {
               style: 'blockquote',
               markDefs: [],
               children: [
-                {_type: 'span', _key: 'k1', text: 'a x y z', marks: []},
+                {
+                  _type: 'span',
+                  _key: 'k1',
+                  text: 'a <em>x y</em> z',
+                  marks: [],
+                },
               ],
             },
           ],
