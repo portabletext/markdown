@@ -2,9 +2,10 @@ import {
   compileSchema,
   defineSchema,
   type BlockObjectDefinition,
+  type PortableTextTextBlock,
 } from '@portabletext/schema'
 import {createTestKeyGenerator, getTersePt} from '@portabletext/test'
-import {describe, expect, test, vi} from 'vitest'
+import {afterEach, describe, expect, test, vi} from 'vitest'
 import {
   defaultCalloutObjectDefinition,
   defaultSchema,
@@ -30,6 +31,49 @@ function omitKeys<T>(value: T): T {
 }
 
 describe(markdownToPortableText.name, () => {
+  describe('default keys', () => {
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    test('fills once per 128 keys and uses fresh bytes for key 129', () => {
+      let fill = 0xab
+      const random = vi
+        .spyOn(crypto, 'getRandomValues')
+        .mockImplementation((bytes) => {
+          if (!(bytes instanceof Uint8Array)) {
+            throw new Error('Expected a byte buffer')
+          }
+          bytes.fill(fill++)
+          for (let offset = 0; offset < bytes.length; offset += 6) {
+            bytes[offset] = offset / 6
+          }
+          return bytes
+        })
+
+      const blocks = markdownToPortableText(
+        'paragraph\n\n'.repeat(65),
+      ) as Array<PortableTextTextBlock>
+      const keys = blocks.flatMap((block) => [
+        block._key,
+        ...block.children.map((child) => child._key),
+      ])
+      expect(random).toHaveBeenCalledTimes(2)
+      expect(keys).toHaveLength(130)
+      for (const key of keys) {
+        expect(key).toMatch(/^[0-9a-f]{12}$/)
+      }
+      expect(keys[127]).toBe('7fababababab')
+      expect(keys[128]).toBe('00acacacacac')
+    })
+
+    test('does not fill before the first key', () => {
+      const random = vi.spyOn(crypto, 'getRandomValues')
+      expect(markdownToPortableText('')).toEqual([])
+      expect(random).not.toHaveBeenCalled()
+    })
+  })
+
   test('empty string', () => {
     const keyGenerator = createTestKeyGenerator()
     expect(markdownToPortableText('', {keyGenerator})).toEqual([])

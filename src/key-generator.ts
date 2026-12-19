@@ -1,5 +1,26 @@
-export function defaultKeyGenerator() {
-  return randomKey(12)
+const hex = '0123456789abcdef'
+const bytesPerKey = 6
+const keysPerFill = 128
+
+export function createDefaultKeyGenerator(): () => string {
+  let buffer: Uint8Array<ArrayBuffer> | undefined
+  let cursor = 0
+  return () => {
+    if (!buffer || cursor === buffer.length) {
+      buffer = crypto.getRandomValues(
+        buffer ?? new Uint8Array(keysPerFill * bytesPerKey),
+      )
+      cursor = 0
+    }
+
+    let key = ''
+    const end = cursor + bytesPerKey
+    while (cursor < end) {
+      const byte = buffer[cursor++]!
+      key += hex.charAt(byte >> 4) + hex.charAt(byte & 15)
+    }
+    return key
+  }
 }
 
 /**
@@ -41,33 +62,4 @@ export function uniqueKeyGenerator(
     mintedKeys.add(candidate)
     return candidate
   }
-}
-
-const getByteHexTable = (() => {
-  let table: any[]
-  return () => {
-    if (table) {
-      return table
-    }
-
-    table = []
-    for (let i = 0; i < 256; ++i) {
-      table[i] = (i + 0x100).toString(16).slice(1)
-    }
-    return table
-  }
-})()
-
-// WHATWG crypto RNG - https://w3c.github.io/webcrypto/Overview.html
-function whatwgRNG(length = 16) {
-  const rnds8 = new Uint8Array(length)
-  crypto.getRandomValues(rnds8)
-  return rnds8
-}
-
-function randomKey(length?: number): string {
-  const table = getByteHexTable()
-  return whatwgRNG(length)
-    .reduce((str, n) => str + table[n], '')
-    .slice(0, length)
 }
