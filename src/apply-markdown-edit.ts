@@ -10,7 +10,7 @@ import {
   portableTextToMarkdown,
   portableTextToMarkdownWithLostContent,
 } from './from-portable-text/portable-text-to-markdown'
-import {defaultKeyGenerator} from './key-generator'
+import {createDefaultKeyGenerator} from './key-generator'
 import {
   buildAliasMap,
   encodeNeutral,
@@ -658,7 +658,7 @@ export function applyMarkdownEdit(
   }
   enforceSiblingKeyUniqueness(
     result,
-    options?.deserialize?.keyGenerator ?? defaultKeyGenerator,
+    options?.deserialize?.keyGenerator ?? createDefaultKeyGenerator(),
     adoptedNodes,
     recorder,
   )

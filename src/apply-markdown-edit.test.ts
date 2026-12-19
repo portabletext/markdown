@@ -2712,6 +2712,20 @@ describe(applyMarkdownEdit.name, () => {
     ])
   })
 
+  test('repairing duplicate sibling keys without a custom generator mints a default key', () => {
+    const fence = (sku: string) =>
+      [
+        '```json:object',
+        `{"_type": "product", "_key": "dup", "sku": "${sku}"}`,
+        '```',
+      ].join('\n')
+    const result = applyMarkdownEdit([], `${fence('a')}\n\n${fence('b')}`)
+    expect(result).toHaveLength(2)
+    expect(result[0]?._key).toBe('dup')
+    expect(result[1]?._key).toMatch(/^[0-9a-f]{12}$/)
+    expect(result[1]?._key).not.toBe('dup')
+  })
+
   test('an adopted text block gets its markdown-inexpressible fields back', () => {
     const keyGenerator = createTestKeyGenerator()
     const stored = [
