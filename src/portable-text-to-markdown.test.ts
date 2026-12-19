@@ -14,7 +14,7 @@ import type {
   PortableTextBlock,
   TypedObject,
 } from '@portabletext/types'
-import {describe, expect, test, vi} from 'vitest'
+import {afterEach, describe, expect, test, vi} from 'vitest'
 import {
   defaultCalloutObjectDefinition,
   defaultCodeObjectDefinition,
@@ -41,6 +41,35 @@ describe(portableTextToMarkdown.name, () => {
     const markdown = ''
     const portableText = markdownToPortableText(markdown)
     expect(portableTextToMarkdown(portableText)).toBe(markdown)
+  })
+
+  describe('keys for exported blocks', () => {
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    const keyless = (text: string) => ({
+      _type: 'block',
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: 's', text, marks: []}],
+    })
+
+    test('keyless blocks export with one crypto fill', () => {
+      const random = vi.spyOn(crypto, 'getRandomValues')
+      expect(portableTextToMarkdown([keyless('one'), keyless('two')])).toBe(
+        'one\n\ntwo',
+      )
+      expect(random).toHaveBeenCalledTimes(1)
+    })
+
+    test('keyed blocks export with no crypto fill', () => {
+      const random = vi.spyOn(crypto, 'getRandomValues')
+      const keyGenerator = createTestKeyGenerator()
+      const blocks = markdownToPortableText('paragraph', {keyGenerator})
+      expect(portableTextToMarkdown(blocks)).toBe('paragraph')
+      expect(random).not.toHaveBeenCalled()
+    })
   })
 
   describe('custom block name', () => {

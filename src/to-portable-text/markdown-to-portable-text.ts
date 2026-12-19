@@ -38,7 +38,7 @@ import {
   normalStyleDefinition,
 } from '../default-schema'
 import {unescapeImageAndLinkText} from '../escape'
-import {defaultKeyGenerator, uniqueKeyGenerator} from '../key-generator'
+import {createDefaultKeyGenerator, uniqueKeyGenerator} from '../key-generator'
 import {degradationMessage} from './degradation-messages'
 import {
   buildAnnotationMatcher,
@@ -258,7 +258,6 @@ const tableBlockMatcher: ObjectMatcher<
 
 const defaultOptions = {
   schema: defaultSchema,
-  keyGenerator: defaultKeyGenerator,
   html: {
     inline: 'skip',
   },
@@ -677,7 +676,7 @@ function convertMarkdown(
   const consolidatedOptions = {
     schema: options?.schema ?? defaultSchema,
     keyGenerator: uniqueKeyGenerator(
-      options?.keyGenerator ?? defaultKeyGenerator,
+      options?.keyGenerator ?? createDefaultKeyGenerator(),
       carriedObjectKeys,
     ),
     html: {

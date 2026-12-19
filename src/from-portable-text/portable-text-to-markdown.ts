@@ -6,7 +6,7 @@ import type {
   TypedObject,
 } from '@portabletext/types'
 import {defaultSchema} from '../default-schema'
-import {defaultKeyGenerator} from '../key-generator'
+import {createDefaultKeyGenerator} from '../key-generator'
 import {neutralForm, type Node} from '../neutral-form'
 import {markdownToPortableTextWithBlockLines} from '../to-portable-text/markdown-to-portable-text'
 import {buildListIndexMap} from './build-list-index-map'
@@ -220,8 +220,9 @@ function renderMarkdown(
 
   // List numbering is looked up by `_key`, so keyless blocks get one, on a
   // copy so the caller's blocks are left as they were passed in.
+  const keyGenerator = createDefaultKeyGenerator()
   const blocks = inputBlocks.map((block) =>
-    block._key ? block : {...block, _key: defaultKeyGenerator()},
+    block._key ? block : {...block, _key: keyGenerator()},
   )
 
   const {listIndexMap, listDepthMap} = buildListIndexMap(blocks)
