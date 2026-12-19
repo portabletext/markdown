@@ -1689,6 +1689,30 @@ describe(portableTextToMarkdown.name, () => {
       })
     })
 
+    test.each([
+      ['em', '\u{10100}', '(a)', '😀', '\u{10100}*(a)*&#x1F600;'],
+      ['strong', '😀', '(a)', '\u{10100}', '&#x1F600;**(a)**\u{10100}'],
+      ['strike-through', '\u{10100}', '(a)', '😀', '\u{10100}~~(a)~~😀'],
+      ['em', 'x\ud800', 'a', '\udc00y', 'x\ud800*a*\udc00y'],
+      ['strong', 'a\n\t', 'b', '*', 'a  \n&#9;**b**\\*'],
+    ])('writes %s across %j, %j, %j', (mark, before, text, after, markdown) => {
+      expect(
+        portableTextToMarkdown([
+          {
+            _type: 'block',
+            _key: 'b1',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 's1', text: before, marks: []},
+              {_type: 'span', _key: 's2', text, marks: [mark]},
+              {_type: 'span', _key: 's3', text: after, marks: []},
+            ],
+          },
+        ]),
+      ).toBe(markdown)
+    })
+
     describe('em and strong delimiters GitHub reads as marks', () => {
       // Every `markdown` here was checked on GitHub's GFM renderer, which
       // shows each listed span with its marks.

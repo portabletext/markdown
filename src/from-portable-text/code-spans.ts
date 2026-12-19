@@ -566,7 +566,9 @@ function writtenLine(
     const tokens = writtenTokens(escaped(node) ?? node.text)
     tokensByLeaf.set(node, tokens)
     tokens.forEach((token, index) => {
-      const plain = Array.from(token).length === 1
+      // Every delimiter is one UTF-16 unit, so length === 1 is enough for
+      // the membership test below. It is not a code point count.
+      const plain = token.length === 1
       written.push({
         first: edgeCodePoint(token, 'first')!,
         last: edgeCodePoint(token, 'last')!,
@@ -851,8 +853,21 @@ function edgeCodePoint(
   text: string,
   end: 'first' | 'last',
 ): string | undefined {
-  const points = Array.from(text)
-  return end === 'last' ? points.at(-1) : points[0]
+  if (text.length === 0) {
+    return undefined
+  }
+  if (end === 'first') {
+    return String.fromCodePoint(text.codePointAt(0)!)
+  }
+  let index = text.length - 1
+  const last = text.charCodeAt(index)
+  if (last >= 0xdc00 && last <= 0xdfff && index > 0) {
+    const previous = text.charCodeAt(index - 1)
+    if (previous >= 0xd800 && previous <= 0xdbff) {
+      index--
+    }
+  }
+  return String.fromCodePoint(text.codePointAt(index)!)
 }
 
 /**
