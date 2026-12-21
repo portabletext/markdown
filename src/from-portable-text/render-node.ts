@@ -21,6 +21,7 @@ import {
   encodeDelimiterNeighbours,
   findTouchingCodeSpans,
   lowerCodeMarks,
+  moveTrailingBreaksOutOfMarks,
   type MarkOutput,
   type MarkSyntax,
 } from './code-spans'
@@ -160,6 +161,9 @@ export const createRenderNode = (
   // rendered output, and `planLeafEscaping` needs to know that up front.
   const hardBreakOutput = renderers.hardBreak()
   const hardBreakOutputHasNewline = hardBreakOutput.includes('\n')
+  // A mark's closing delimiter written right after the break follows a
+  // line ending only when the break's output ends with one.
+  const hardBreakEndsLine = hardBreakOutput.endsWith('\n')
 
   let currentTagBreak: 'heading' | 'cell' | undefined
 
@@ -205,7 +209,16 @@ export const createRenderNode = (
       currentTagBreak === undefined
         ? hardBreakOutput
         : tagHardBreak(currentTagBreak === 'cell')
-    const children = lowerCodeMarks(tree, classifyMark, escapedText, hardBreak)
+    const children = lowerCodeMarks(
+      moveTrailingBreaksOutOfMarks(
+        tree,
+        classifyMark,
+        currentTagBreak === undefined && hardBreakEndsLine,
+      ),
+      classifyMark,
+      escapedText,
+      hardBreak,
+    )
     const {encodedLeaves, backslashBreaks, underscoredMarks} =
       encodeDelimiterNeighbours(children, classifyMark, escapedText, hardBreak)
     for (const [leaf, text] of encodedLeaves) {
