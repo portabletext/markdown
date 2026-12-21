@@ -36,9 +36,6 @@ describe('example document', () => {
     const keyGenerator = createTestKeyGenerator()
     const blocks = markdownToPortableText(exampleDocumentMarkdown, {
       keyGenerator,
-      html: {
-        inline: 'text',
-      },
     })
     const markdown = portableTextToMarkdown(blocks)
 
@@ -49,9 +46,6 @@ describe('example document', () => {
     const keyGenerator = createTestKeyGenerator()
     const blocks = markdownToPortableText(exampleDocumentMarkdownOut, {
       keyGenerator,
-      html: {
-        inline: 'text',
-      },
     })
     const markdown = portableTextToMarkdown(blocks)
 

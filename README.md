@@ -111,7 +111,7 @@ edited.map((block) => block._key)
 | Hard breaks                           | ✅                                                  | ✅                       |
 | Inline images                         | ✅                                                  | ✅                       |
 | Custom objects (`json:object` fences) | ✅                                                  | ✅                       |
-| Inline HTML                           | Skipped, or kept as text with `html.inline: 'text'` | ❌                       |
+| Inline HTML                           | Kept as text, or removed with `html.inline: 'skip'` | ❌                       |
 | Footnotes                             | ❌                                                  | ❌                       |
 | Front matter                          | ❌                                                  | ❌                       |
 
