@@ -1,5 +1,17 @@
 # @portabletext/markdown
 
+## 2.10.2
+
+### Patch Changes
+
+- [#46](https://github.com/portabletext/markdown/pull/46) [`b0b44f6`](https://github.com/portabletext/markdown/commit/b0b44f66a8ea87a4eb7131e6544ec46961ec38c0) Thanks [@christianhg](https://github.com/christianhg)! - fix: converting large Markdown documents to Portable Text is faster
+  
+  `markdownToPortableText` now draws random bytes for generated keys 128 keys at a time instead of once per key. Converting 1 MiB of Markdown took about 650 ms instead of about 1,550 ms in our measurements; the gain depends on how slow random number generation is on your platform. Generated keys look the same as before, and a custom `keyGenerator` is called exactly as before.
+
+- [#47](https://github.com/portabletext/markdown/pull/47) [`3062d75`](https://github.com/portabletext/markdown/commit/3062d757b7e0b69c4ce968ee91f96c5d23ddb450) Thanks [@christianhg](https://github.com/christianhg)! - fix: converting Portable Text to Markdown is faster
+  
+  `portableTextToMarkdown` spends less time on long documents. The Markdown it writes is unchanged.
+
 ## 2.10.1
 
 ### Patch Changes
