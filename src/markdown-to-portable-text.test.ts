@@ -1676,6 +1676,7 @@ describe(markdownToPortableText.name, () => {
         expect(
           markdownToPortableText('foo <u class="x">bar</u> baz', {
             keyGenerator,
+            html: {inline: 'skip'},
             onDegradation,
           }),
         ).toEqual([
@@ -1696,14 +1697,14 @@ describe(markdownToPortableText.name, () => {
             {
               type: 'inline-html-dropped',
               message:
-                'Removed inline HTML tags, kept nothing: `html.inline` is `skip` (the default)',
+                'Removed inline HTML tags, kept nothing: `html.inline` is `skip`',
               line: 1,
               snippet: '<u class="x">',
             },
             {
               type: 'inline-html-dropped',
               message:
-                'Removed inline HTML tags, kept nothing: `html.inline` is `skip` (the default)',
+                'Removed inline HTML tags, kept nothing: `html.inline` is `skip`',
               line: 1,
               snippet: '</u>',
             },
@@ -1717,6 +1718,7 @@ describe(markdownToPortableText.name, () => {
         expect(
           markdownToPortableText('foo <u>bar\n\nbaz', {
             keyGenerator,
+            html: {inline: 'skip'},
             onDegradation,
           }),
         ).toEqual([
@@ -1742,7 +1744,7 @@ describe(markdownToPortableText.name, () => {
             {
               type: 'inline-html-dropped',
               message:
-                'Removed inline HTML tags, kept nothing: `html.inline` is `skip` (the default)',
+                'Removed inline HTML tags, kept nothing: `html.inline` is `skip`',
               line: 1,
               snippet: '<u>',
             },
@@ -1756,6 +1758,7 @@ describe(markdownToPortableText.name, () => {
         expect(
           markdownToPortableText('**foo</u> bar**', {
             keyGenerator,
+            html: {inline: 'skip'},
             onDegradation,
           }),
         ).toEqual([
@@ -1776,7 +1779,7 @@ describe(markdownToPortableText.name, () => {
             {
               type: 'inline-html-dropped',
               message:
-                'Removed inline HTML tags, kept nothing: `html.inline` is `skip` (the default)',
+                'Removed inline HTML tags, kept nothing: `html.inline` is `skip`',
               line: 1,
               snippet: '</u>',
             },
@@ -2985,6 +2988,7 @@ describe(markdownToPortableText.name, () => {
         expect(
           markdownToPortableText(markdown, {
             keyGenerator,
+            html: {inline: 'skip'},
             schema: compileSchema(
               defineSchema({
                 styles: [{name: 'normal'}],
@@ -4091,13 +4095,14 @@ describe(markdownToPortableText.name, () => {
         ])
       })
 
-      test('a comment carrying text after the checkbox is dropped as inline HTML, not read as an empty task', () => {
+      test('a comment carrying text after the checkbox is dropped as inline HTML with `html.inline` set to `skip`, not read as an empty task', () => {
         const keyGenerator = createTestKeyGenerator()
         const onDegradation = vi.fn()
 
         expect(
           markdownToPortableText('- [ ] <!-- note -->', {
             keyGenerator,
+            html: {inline: 'skip'},
             onDegradation,
           }),
         ).toEqual([
@@ -4119,13 +4124,13 @@ describe(markdownToPortableText.name, () => {
                 {
                   type: 'inline-html-dropped',
                   message:
-                    'Removed inline HTML tags, kept nothing: `html.inline` is `skip` (the default)',
+                    'Removed inline HTML tags, kept nothing: `html.inline` is `skip`',
                   line: 1,
                   snippet: '<!-- note -->',
                 },
               ],
               message:
-                'Markdown could not be converted without loss:\n- line 1: Removed inline HTML tags, kept nothing: `html.inline` is `skip` (the default) ("<!-- note -->")',
+                'Markdown could not be converted without loss:\n- line 1: Removed inline HTML tags, kept nothing: `html.inline` is `skip` ("<!-- note -->")',
             },
           ],
         ])
@@ -6293,10 +6298,13 @@ describe(markdownToPortableText.name, () => {
     })
 
     describe('inline HTML', () => {
-      test('skip by default', () => {
+      test('remove the tags when configured', () => {
         const keyGenerator = createTestKeyGenerator()
         expect(
-          markdownToPortableText('foo <span>bar</span> baz', {keyGenerator}),
+          markdownToPortableText('foo <span>bar</span> baz', {
+            keyGenerator,
+            html: {inline: 'skip'},
+          }),
         ).toEqual([
           {
             _type: 'block',
@@ -6310,13 +6318,10 @@ describe(markdownToPortableText.name, () => {
         ])
       })
 
-      test('convert to text when configured', () => {
+      test('keep as text by default', () => {
         const keyGenerator = createTestKeyGenerator()
         expect(
-          markdownToPortableText('foo <span>bar</span> baz', {
-            keyGenerator,
-            html: {inline: 'text'},
-          }),
+          markdownToPortableText('foo <span>bar</span> baz', {keyGenerator}),
         ).toEqual([
           {
             _type: 'block',
@@ -12808,13 +12813,14 @@ describe(markdownToPortableText.name, () => {
       ])
     })
 
-    test('a bare br is a break in default `skip` mode', () => {
+    test('a bare br is a break in `skip` mode', () => {
       const keyGenerator = createTestKeyGenerator()
       const onDegradation = vi.fn<(report: DegradationReport) => void>()
 
       expect(
         markdownToPortableText('foo <br/> bar', {
           keyGenerator,
+          html: {inline: 'skip'},
           onDegradation,
         }),
       ).toEqual([

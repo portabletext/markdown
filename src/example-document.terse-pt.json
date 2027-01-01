@@ -87,7 +87,7 @@
   "Check out these autolinks: ,https://example.com, and ,mailto:hello@example.com, for quick linking.",
   "h3:HTML Passthrough",
   "{html}",
-  "Inline HTML like highlighted text can be handled too.",
+  "Inline HTML like <span class=\"highlight\">highlighted text</span> can be handled too.",
   "h3:Reference Links",
   "This is ,reference link one, and this is ,reference link two,.",
   "You can also use ,implicit references, by just using the text as the reference.",

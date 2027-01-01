@@ -85,7 +85,7 @@ export const degradationMessage = {
     'HTML block became plain text: the schema has no `html` block object',
 
   'inline-html-dropped':
-    'Removed inline HTML tags, kept nothing: `html.inline` is `skip` (the default)',
+    'Removed inline HTML tags, kept nothing: `html.inline` is `skip`',
 
   'image-block-to-inline': (cause: 'table-cell' | 'no-block-image'): string =>
     cause === 'table-cell'

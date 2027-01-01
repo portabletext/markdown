@@ -196,10 +196,10 @@ type Options = {
   html?: {
     /**
      * How to handle inline HTML.
-     * - 'skip': Ignore inline HTML (default)
-     * - 'text': Convert inline HTML to plain text
+     * - 'text': Keep inline HTML as plain text (default)
+     * - 'skip': Remove inline HTML tags
      *
-     * @defaultValue 'skip'
+     * @defaultValue 'text'
      */
     inline?: 'skip' | 'text'
   }
@@ -259,7 +259,7 @@ const tableBlockMatcher: ObjectMatcher<
 const defaultOptions = {
   schema: defaultSchema,
   html: {
-    inline: 'skip',
+    inline: 'text',
   },
   block: {
     normal: buildStyleMatcher(normalStyleDefinition),
@@ -680,7 +680,7 @@ function convertMarkdown(
       carriedObjectKeys,
     ),
     html: {
-      inline: options?.html?.inline ?? 'skip',
+      inline: options?.html?.inline ?? 'text',
     },
     marks: {
       ...defaultOptions.marks,
