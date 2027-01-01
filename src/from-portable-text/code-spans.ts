@@ -62,6 +62,134 @@ function holdsOpaqueMark(
 }
 
 /**
+ * Moves each line break that ends a bold, italic or strike-through mark
+ * to just after that mark, so the mark closes before the break.
+ *
+ * A closing `*`, `**` or `~~` right after a line ending is not
+ * right-flanking, so a reader shows it as literal characters: `*foo  \n*`
+ * is not italic `foo`. Written as `*foo*  \n`, it is.
+ *
+ * Only a break that ends a written line moves (`breaksEndLines`); a tag
+ * break such as `<br>` is not a line ending and reads fine inside a mark.
+ * A break moves out through marks whose syntax is flanking, and through
+ * marks that write nothing, and stops at everything else: a link or an
+ * underline closes with a break inside it just as well, and a code span
+ * or a renderer the library did not write is not looked into. A flanking
+ * mark left with nothing to write is dropped.
+ *
+ * Leaves are only moved, never rebuilt, so an escaping plan keyed to the
+ * leaves still lines up.
+ */
+export function moveTrailingBreaksOutOfMarks(
+  nodes: ReadonlyArray<TreeNode>,
+  classify: ClassifyMark,
+  breaksEndLines: boolean,
+): Array<TreeNode> {
+  if (!breaksEndLines) {
+    return [...nodes]
+  }
+  return nodes.flatMap((node): Array<TreeNode> => {
+    if (!isPortableTextToolkitSpan(node)) {
+      return [node]
+    }
+    const output = classify(node)
+    if (output === 'code-span' || output === 'opaque') {
+      return [node]
+    }
+    const children = moveTrailingBreaksOutOfMarks(
+      node.children,
+      classify,
+      breaksEndLines,
+    )
+    const transparent =
+      output === 'nothing' || (typeof output === 'object' && output.flanking)
+    if (!transparent) {
+      return [{...node, children}]
+    }
+    // What writes nothing after the break, such as the empty text leaves
+    // the toolkit leaves around it or a mark around no text that writes
+    // no syntax, doesn't separate the break from the mark's end.
+    let end = children.length
+    while (
+      end > 0 &&
+      children
+        .slice(end - 1, end)
+        .every(
+          (child) => isEmptyOrBreak(child) || writesNothing(child, classify),
+        )
+    ) {
+      end--
+    }
+    const tail = children.slice(end)
+    if (!tail.some(isBreak)) {
+      return [{...node, children}]
+    }
+    const rest = children.slice(0, end)
+    // A flanking mark left around no text would write its delimiters
+    // around nothing, so it goes, along with the empty flanking marks it
+    // held; any other mark it held stays, so its renderer still runs.
+    if (output !== 'nothing' && !rest.some(holdsText)) {
+      return [
+        ...unwrapEmptyFlankingMarks(rest, classify),
+        ...unwrapEmptyFlankingMarks(tail, classify),
+      ]
+    }
+    return [
+      {...node, children: rest},
+      ...unwrapEmptyFlankingMarks(tail, classify),
+    ]
+  })
+}
+
+function isBreak(node: TreeNode): boolean {
+  return isPortableTextToolkitTextNode(node) && node.text === '\n'
+}
+
+/**
+ * Whether a mark node writes nothing at all: it holds no text, and it and
+ * every mark below it either write no syntax of their own or write
+ * flanking syntax, which `unwrapEmptyFlankingMarks` drops around nothing.
+ */
+function writesNothing(node: TreeNode, classify: ClassifyMark): boolean {
+  if (!isPortableTextToolkitSpan(node)) {
+    return isPortableTextToolkitTextNode(node) && node.text === ''
+  }
+  const output = classify(node)
+  return (
+    (output === 'nothing' || (typeof output === 'object' && output.flanking)) &&
+    node.children.every((child) => writesNothing(child, classify))
+  )
+}
+
+/**
+ * Drops the flanking marks that hold no text, keeping their children in
+ * their place, so their delimiters aren't written around nothing. Every
+ * other mark stays, so its renderer still runs and still reports what it
+ * drops.
+ */
+function unwrapEmptyFlankingMarks(
+  nodes: ReadonlyArray<TreeNode>,
+  classify: ClassifyMark,
+): Array<TreeNode> {
+  return nodes.flatMap((node): Array<TreeNode> => {
+    if (!isPortableTextToolkitSpan(node)) {
+      return [node]
+    }
+    const children = unwrapEmptyFlankingMarks(node.children, classify)
+    const output = classify(node)
+    return typeof output === 'object' && output.flanking && !holdsText(node)
+      ? children
+      : [{...node, children}]
+  })
+}
+
+function isEmptyOrBreak(node: TreeNode): boolean {
+  return (
+    isBreak(node) || (isPortableTextToolkitTextNode(node) && node.text === '')
+  )
+}
+
+/**
  * Rewrites `buildMarksTree`'s output so a `code` mark sits innermost,
  * wrapping nothing but text.
  *
